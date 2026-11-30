@@ -94,6 +94,8 @@ export interface RichiestaPiano {
   bloccoBase?: 1 | 2;
   /** Dimagrimento: prima 3 cicli di Fase 1 del Blocco 1 (regola di avvio, §4.3). */
   rientro?: boolean;
+  /** Dimagrimento: esercizi da testare nel test breve, perché senza carico nel profilo (0 = nessun test). */
+  testBreve?: number;
 }
 
 /** Tappe di un piano composto (§6b): una per segmento, con fase e blocco di riferimento. */
@@ -132,7 +134,9 @@ export function proponiPiano(r: RichiestaPiano): OpzionePiano[] {
   if (r.obiettivo === 'definizione') {
     // Durata totale con test e rientro dentro, come Massa e Mantenimento (§4.3, 18/11).
     const D = Math.max(1, Math.round(r.settimane));
-    const pd = pianoDimagrimento(D, conTest, !!r.rientro);
+    const breve = !conTest && (r.testBreve ?? 0) > 0;
+    const pd = pianoDimagrimento(D, conTest || breve, !!r.rientro);
+    const nomeTest = breve ? `un test breve (${r.testBreve} ${r.testBreve === 1 ? 'esercizio' : 'esercizi'} senza carico)` : 'il test';
     const seq = pd.seq;
     const cicli = seq.length;
     const scarichi = seq.filter((c) => c === 'S').length;
@@ -141,7 +145,8 @@ export function proponiPiano(r: RichiestaPiano): OpzionePiano[] {
     if (pd.rientro) tappe.push({ modulo: 'rientro', obiettivo: r.obiettivo, cicli: pd.rientro, energia, fase: 'fase1', bloccoRif: 1, perche: 'Fase 1 del Blocco 1: serie da 8–10 a carichi moderati per riprendere tecnica e carichi.' });
     tappe.push({ modulo: 'preservazione', obiettivo: r.obiettivo, cicli, energia, cicliPreservazione: seq, perche: 'In deficit l’allenamento mantiene il muscolo: fondamentali al 77–82 % mai a cedimento, stesse serie del blocco, niente tecniche.' });
     const avvio = pd.rientro
-      ? `Prima ${pd.test ? 'il test e ' : ''}${pd.rientro} settimane di Fase 1 del Blocco 1, perché ${r.carichiRecenti ? 'non ti alleni con regolarità da almeno un mese o mancano i massimali' : 'non ti alleni con regolarità da almeno un mese'}: così i carichi al 77–82 % partono da un massimale vero. Poi il Dimagrimento sugli stessi esercizi.`
+      ? `Prima ${pd.test ? `${nomeTest} e ` : ''}${pd.rientro} settimane di Fase 1 del Blocco 1, perché ${r.carichiRecenti ? 'non ti alleni con regolarità da almeno un mese o mancano i massimali' : 'non ti alleni con regolarità da almeno un mese'}: così i carichi al 77–82 % partono da un massimale vero. Poi il Dimagrimento sugli stessi esercizi.`
+      : pd.test && breve ? `Ti alleni con regolarità e hai i massimali salvati: prima ${nomeTest}, poi subito il Dimagrimento con i carichi del profilo.`
       : pd.test ? 'Prima una settimana di test, perché mancano i carichi; ti alleni con regolarità, quindi poi subito il Dimagrimento.' : 'Ti alleni con regolarità e hai i massimali salvati: si parte subito, con i carichi del profilo.';
     return [{
       id: 'preservazione',

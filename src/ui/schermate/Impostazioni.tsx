@@ -3,7 +3,7 @@ import type { CaricoModo, Classe, Esercizio, Gruppo, Intensita, Obiettivo, Param
 import { CARICO_MODO, ESERCIZI, NOMI_GRUPPI, NOMI_RUOLI, ROTAZIONE_GUIDA, esercizio as trovaEsercizio } from '../../data/esercizi';
 import { RECUPERI_DEFAULT } from '../../data/tabelle';
 import { eserciziDaTestare, generaSettimana, primoCicloModificabile } from '../../motore/generatore';
-import { modoTest, ripetizioniTest } from '../../motore/prescrizione';
+import { chiaveCarico, modoTest, ripetizioniTest } from '../../motore/prescrizione';
 import { esportaJSON, importaJSON } from '../../store/db';
 import {
   aggiornaImpostazioni,
@@ -33,7 +33,7 @@ import { Energia } from './Energia';
 import { DESCRIZIONE_INTENSITA, DESCRIZIONE_OBIETTIVO_DONNA, NOMI_INTENSITA, NOMI_MODULO, NOMI_OBIETTIVO, NOMI_OBIETTIVO_DONNA, OBIETTIVI_DONNA, nomeObiettivo } from './Setup';
 import { ENERGIA_PER_OBIETTIVO, MESI_DURATA, cicliPerObiettivo, mesiDaCicli, percheIbrido, proponiPiano } from '../../motore/pianificatore';
 import { NOMI_FASI } from '../../data/tabelle';
-import { eIbrido, serveRientro } from '../../motore/moduli';
+import { avvioDimagrimento, eIbrido, serveRientro } from '../../motore/moduli';
 import { descriviComposizione } from '../../motore/composizione';
 import type { ObiettivoAttivo } from '../../tipi';
 import { avviaTimer, chiediPermessoNotifiche, sbloccaAudio } from '../timer';
@@ -129,7 +129,10 @@ function CambioObiettivo() {
   const scegli = (o: Obiettivo) => setTipo(o);
   // L'energia discende dall'obiettivo (v2 §1): non si chiede.
   const energia = ENERGIA_PER_OBIETTIVO[tipo];
-  const piano = proponiPiano({ obiettivo: ibrido ? 'mantenimento' : tipo, settimane, N: p.parametri.N, carichiRecenti: Object.keys(p.carichi ?? {}).length > 0, bloccoBase: ibrido ? 1 : p.parametri.bloccoBase, rientro });
+  // Test breve (§4.3, 30/11): gli esercizi del nuovo piano che non hanno ancora un carico.
+  const conCarichi = Object.keys(p.carichi ?? {}).length > 0;
+  const daTestare = tipo === 'definizione' && !ibrido && conCarichi ? avvioDimagrimento(p.parametri, p, { tipo, dal: '', settimane: Math.max(1, settimane), energia: ENERGIA_PER_OBIETTIVO[tipo], resistenza, preferisciMacchine: macchine, regolare }, 1, true).sedute.filter((s) => s.testBreve).reduce((a, s) => a + s.esercizi.length, 0) : 0;
+  const piano = proponiPiano({ obiettivo: ibrido ? 'mantenimento' : tipo, settimane, N: p.parametri.N, carichiRecenti: conCarichi, testBreve: daTestare, bloccoBase: ibrido ? 1 : p.parametri.bloccoBase, rientro });
   const nuovo = (): ObiettivoAttivo => ({ tipo, dal: new Date().toISOString(), settimane: Math.max(1, settimane), mesi, energia, kgTarget: parseFloat(kgTarget.replace(',', '.')) || undefined, resistenza: tipo === 'definizione' ? resistenza : undefined, preferisciMacchine: tipo === 'definizione' ? macchine : undefined, regolare: tipo === 'definizione' && !ibrido ? regolare : undefined, kcalTarget: attuale?.kcalTarget });
   const applica = async (quando: 'confine' | 'subito') => {
     const msg = await cambiaObiettivo(nuovo(), quando);
@@ -165,7 +168,7 @@ function CambioObiettivo() {
           <p class="piccolo">{ibrido && piano[0].composizione ? percheIbrido(piano[0].composizione, tipo) : piano[0].perche}</p>
         </div>
       ) : null}
-      <p class="piccolo">Il cambio parte alla fine del ciclo in corso (meglio allo scarico): le sedute fatte e i carichi del profilo restano; il primo ciclo del nuovo modulo è un ciclo ponte, senza rifare i test.</p>
+      <p class="piccolo">Il cambio parte alla fine del ciclo in corso (meglio allo scarico): le sedute fatte e i carichi del profilo restano; {daTestare ? 'prima si fa un test breve dei soli esercizi senza carico.' : 'il primo ciclo del nuovo modulo è un ciclo ponte, senza rifare i test.'}</p>
       <div class="griglia2">
         <button class="bottone primario" onClick={() => applica('confine')}>Al prossimo ciclo</button>
         {!confermaSubito ? <button class="bottone" onClick={() => setConfermaSubito(true)}>Subito…</button> : <button class="bottone pericolo" onClick={() => applica('subito')}>Conferma: subito</button>}
@@ -186,10 +189,10 @@ function Test() {
   const promossi = p.fondamentali_promossi ?? [];
   const lista = eserciziDaTestare(b).sort((x, y) => GRUPPI.indexOf(x.gruppo) - GRUPPI.indexOf(y.gruppo));
   const guide = Object.values(ROTAZIONE_GUIDA).flat();
-  const salva = async (id: string, modo: TestMode, ripFisse: number) => {
+  const salva = async (id: string, modo: TestMode, ripFisse: number, rm_test?: number) => {
     const k = parseFloat(kg.replace(',', '.'));
     const r = modo === 'stima' ? parseInt(rip, 10) : ripFisse;
-    if (k >= 0 && r > 0) await salvaTest(id, k, r, modo, modo === 'stima' ? rir : 0);
+    if (k >= 0 && r > 0) await salvaTest(id, k, r, modo, modo === 'stima' ? rir : 0, rm_test);
     setModifica(null);
   };
   return (
@@ -206,23 +209,24 @@ function Test() {
         ))}
       </div>
       {lista.map((e) => {
-        const t = b.test[e.esercizio_id];
+        const chiave = chiaveCarico(e);
+        const t = b.test[chiave];
         const def = trovaEsercizio(e.esercizio_id, p.esercizi_personalizzati);
         const modo = modoTest(e, promossi);
         const ripFisse = ripetizioniTest(e);
         const corr = b.correzioni[e.esercizio_id] ?? 0;
-        const cc = b.carichiCorrenti?.[e.esercizio_id];
+        const cc = b.carichiCorrenti?.[chiave];
         return (
           <div class="colonna" style="padding:10px 0;border-top:1px solid var(--bordo)">
             <div class="riga spazio">
               <div class="cresce">
                 <div style="font-weight:500">{def?.nome ?? e.esercizio_id}</div>
                 <div class="piccolo">{NOMI_RUOLI[e.ruolo]} · {modo === 'stima' ? 'stima' : `serie unica ${ripFisse}RM`} · {t ? (t.modo === 'stima' ? `1@${t.rm1} kg (${t.rip}×${t.kg})` : `${t.rip}@${t.kg} kg`) : 'nessun test'}{corr ? ` · correzione ${Math.round(corr * 1000) / 10}%` : ''}{cc ? ` · scelto da te: ${cc.kg !== undefined ? `${cc.kg} kg` : `×${cc.fattore}`}` : ''}</div>
-                {cc ? <button class="bottone piccolo fantasma" style="align-self:flex-start;margin-top:4px" onClick={() => void ripristinaCaricoPiano(e.esercizio_id)}>Ripristina carico del piano</button> : null}
+                {cc ? <button class="bottone piccolo fantasma" style="align-self:flex-start;margin-top:4px" onClick={() => void ripristinaCaricoPiano(chiave)}>Ripristina carico del piano</button> : null}
               </div>
-              <button class="bottone piccolo" onClick={() => { setModifica(e.esercizio_id); setKg(t ? String(t.kg) : ''); setRip(t?.modo === 'stima' ? String(t.rip) : '3'); setRir(t?.rir ?? 0); }}>Modifica</button>
+              <button class="bottone piccolo" onClick={() => { setModifica(chiave); setKg(t ? String(t.kg) : ''); setRip(t?.modo === 'stima' ? String(t.rip) : '3'); setRir(t?.rir ?? 0); }}>Modifica</button>
             </div>
-            {modifica === e.esercizio_id ? (
+            {modifica === chiave ? (
               <div class="colonna" style="gap:8px">
                 <div class="riga" style="gap:8px">
                   {modo === 'stima' ? (
@@ -231,12 +235,12 @@ function Test() {
                     <div class="input" style="display:flex;align-items:center;justify-content:center;opacity:.7">{ripFisse} rip</div>
                   )}
                   <input type="number" inputMode="decimal" step="0.5" value={kg} onInput={(ev) => setKg((ev.target as HTMLInputElement).value)} placeholder="kg" />
-                  <button class="bottone primario piccolo" style="min-height:46px" onClick={() => salva(e.esercizio_id, modo, ripFisse)}>Salva</button>
+                  <button class="bottone primario piccolo" style="min-height:46px" onClick={() => salva(e.esercizio_id, modo, ripFisse, e.rm_test)}>Salva</button>
                 </div>
                 {modo === 'stima' ? <div class="campo"><label>Ripetizioni di riserva</label><Scelte valori={[0, 1, 2, 3, 4]} valore={rir} onCambia={setRir} /></div> : null}
                 <div class="riga" style="gap:8px">
                   {corr ? <button class="bottone piccolo fantasma" onClick={() => void impostaCorrezione(e.esercizio_id, 0)}>Azzera correzione</button> : null}
-                  {t ? <button class="bottone piccolo fantasma pericolo" onClick={() => { void rimuoviTest(e.esercizio_id); setModifica(null); }}>Elimina test</button> : null}
+                  {t ? <button class="bottone piccolo fantasma pericolo" onClick={() => { void rimuoviTest(chiave); setModifica(null); }}>Elimina test</button> : null}
                   <button class="bottone piccolo fantasma" onClick={() => setModifica(null)}>Annulla</button>
                 </div>
               </div>

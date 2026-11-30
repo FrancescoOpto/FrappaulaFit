@@ -24,12 +24,13 @@ import { CHIAVI, type Chiave, caricaMeta, caricaStato, salvaChiave, salvaMeta, c
 import { AUTOCORREZIONE_CICLO, AUTOCORREZIONE_SERIE, FATTORE_LAVORO_DEFAULT, RECUPERI_DEFAULT, STRIPPING, tempiCircuito } from '../data/tabelle';
 import { nuovoBlocco, rigeneraSeduteFuture } from '../motore/generatore';
 import { bloccoSuccessivo } from '../motore/composizione';
-import { prescrizione } from '../motore/prescrizione';
+import { chiaveCarico, prescrizione, testDi } from '../motore/prescrizione';
 import { progressioneCircuito, ridistribuisciGiri } from '../motore/circuito';
 import { arrotonda, stimaMassimale } from '../motore/carichi';
 import { nuovoCaricoCorrente } from '../motore/correnti';
 import { valutaRicalcolo } from '../motore/ricalcolo';
-import { cambiaObiettivo as cambiaObiettivoPuro, carichiRecenti, eIbrido, nuovoBloccoIbrido, nuovoBloccoIpertrofia, nuovoBloccoPreservazione, parametriPerObiettivo, serveRientro, serveTest } from '../motore/moduli';
+import { separaDoppiSalvati } from '../motore/carichiTest';
+import { avvioDimagrimento, cambiaObiettivo as cambiaObiettivoPuro, carichiRecenti, eIbrido, nuovoBloccoIbrido, nuovoBloccoIpertrofia, nuovoBloccoPreservazione, parametriPerObiettivo, serveRientro, serveTest } from '../motore/moduli';
 import { ENERGIA_PER_OBIETTIVO } from '../motore/pianificatore';
 import { ESERCIZI_PER_ID } from '../data/esercizi';
 
@@ -70,9 +71,14 @@ export function suModifica(fn: (chiavi: Chiave[]) => void): () => void {
 }
 
 export async function avvia(): Promise<void> {
-  stato.value = await caricaStato();
+  stato.value = normalizza(await caricaStato());
   meta = await caricaMeta();
   pronto.value = true;
+}
+
+/** Adatta i dati salvati da versioni precedenti (nessun carico cambia). */
+function normalizza(s: Stato): Stato {
+  return s.blocco ? { ...s, blocco: separaDoppiSalvati(s.blocco) } : s;
 }
 
 async function aggiorna(mod: Partial<Stato>, chiavi: Chiave[]): Promise<void> {
@@ -98,7 +104,7 @@ export async function segnaInviate(chiavi: Chiave[]) {
 
 /** Sostituisce tutto lo stato (import backup o pull dal server). */
 export async function sostituisciStato(nuovo: Stato, chiavi: Chiave[] = [...CHIAVI]): Promise<void> {
-  await aggiorna(nuovo, chiavi);
+  await aggiorna(normalizza(nuovo), chiavi);
 }
 
 export async function azzeraTutto(): Promise<void> {
@@ -173,8 +179,9 @@ export async function cambiaObiettivo(ob: ObiettivoAttivo, quando: 'confine' | '
   if (!b || b.stato === 'completato') {
     const numero = (b?.numero ?? 0) + 1;
     const passati = b ? [...stato.value.blocchiPassati, b] : stato.value.blocchiPassati;
-    const tentativo = bloccoPerObiettivo(profiloNuovo, numero, false, false);
-    const nuovo = serveTest(tentativo, p.carichi) && !carichiRecenti(p.carichi) ? bloccoPerObiettivo(profiloNuovo, numero, true) : tentativo;
+    const dimagrimento = ob.tipo === 'definizione' && !eIbrido(profiloNuovo.parametri);
+    const tentativo = dimagrimento ? avvioDimagrimento(profiloNuovo.parametri, profiloNuovo, ob, numero, false) : bloccoPerObiettivo(profiloNuovo, numero, false, false);
+    const nuovo = !dimagrimento && serveTest(tentativo, p.carichi) && !carichiRecenti(p.carichi) ? bloccoPerObiettivo(profiloNuovo, numero, true) : tentativo;
     await aggiorna({ profilo: profiloNuovo, blocco: nuovo, blocchiPassati: passati }, ['profilo', 'blocco', 'blocchiPassati']);
     return 'Nuovo obiettivo avviato.';
   }
@@ -203,7 +210,7 @@ function passoCarico(esercizio_id: string): number {
 }
 
 function aggiornaProfiloCarichi(p: Profilo, c: CaricoProfilo): Profilo {
-  return { ...p, carichi: { ...(p.carichi ?? {}), [c.esercizio_id]: c } };
+  return { ...p, carichi: { ...(p.carichi ?? {}), [c.chiave ?? c.esercizio_id]: c } };
 }
 
 export async function aggiornaImpostazioni(mod: Partial<Impostazioni>): Promise<void> {
@@ -257,11 +264,12 @@ export async function nuovoBloccoSuccessivo(): Promise<void> {
  * Salva un test (TEST_INIZIO_BLOCCO §2): `stima` = reps e carico della prova → 1RM Brzycki arrotondato;
  * `serie_unica` = N RM fisso e carico di lavoro, usato com'è per tutto il blocco.
  */
-export async function salvaTest(esercizio_id: string, kg: number, rip: number, modo: TestMode, rir = 0): Promise<void> {
+export async function salvaTest(esercizio_id: string, kg: number, rip: number, modo: TestMode, rir = 0, rm_test?: number): Promise<void> {
   const b = stato.value.blocco;
   const p = stato.value.profilo;
   if (!b || !p) return;
   const r: RisultatoTest = { esercizio_id, kg, rip, modo };
+  const chiave = chiaveCarico({ esercizio_id, rm_test });
   // Stima con ripetizioni di riserva (SPEC_PIANIFICATORE §7.4): reps effettive = reps + RIR.
   if (modo === 'stima') {
     r.rm1 = stimaMassimale(rip, kg, impostazioniDi(p).arrotondamento, rir);
@@ -269,16 +277,16 @@ export async function salvaTest(esercizio_id: string, kg: number, rip: number, m
   }
   // Un nuovo test è un nuovo carico base: il carico corrente scelto prima non vale più.
   const carichiCorrenti = { ...(b.carichiCorrenti ?? {}) };
-  delete carichiCorrenti[esercizio_id];
-  const profiloNuovo = aggiornaProfiloCarichi(p, { esercizio_id, kg, rip, modo, massimale: r.rm1, rir: r.rir, data: new Date().toISOString(), origine: 'test' });
-  await aggiorna({ profilo: profiloNuovo, blocco: { ...b, test: { ...b.test, [esercizio_id]: r }, carichiCorrenti } }, ['profilo', 'blocco']);
+  delete carichiCorrenti[chiave];
+  const profiloNuovo = aggiornaProfiloCarichi(p, { esercizio_id, chiave: rm_test ? chiave : undefined, kg, rip, modo, massimale: r.rm1, rir: r.rir, data: new Date().toISOString(), origine: 'test' });
+  await aggiorna({ profilo: profiloNuovo, blocco: { ...b, test: { ...b.test, [chiave]: r }, carichiCorrenti } }, ['profilo', 'blocco']);
 }
 
 /** Ultimo test dello stesso esercizio nei blocchi passati (suggerimento per il ritest, TEST_INIZIO_BLOCCO §3). */
-export function testBloccoPrecedente(esercizio_id: string): RisultatoTest | undefined {
+export function testBloccoPrecedente(chiave: string): RisultatoTest | undefined {
   const passati = stato.value.blocchiPassati;
   for (let i = passati.length - 1; i >= 0; i--) {
-    const t = passati[i].test[esercizio_id];
+    const t = passati[i].test[chiave];
     if (t) return t;
   }
   return undefined;
@@ -304,11 +312,12 @@ export async function promuoviFondamentale(esercizio_id: string, promosso: boole
   await aggiorna({ profilo: profiloNuovo, blocco: { ...bloccoNuovo, test } }, ['profilo', 'blocco']);
 }
 
-export async function rimuoviTest(esercizio_id: string): Promise<void> {
+/** `chiave` = id dell'esercizio o "id@RM" (`chiaveCarico`). */
+export async function rimuoviTest(chiave: string): Promise<void> {
   const b = stato.value.blocco;
   if (!b) return;
   const test = { ...b.test };
-  delete test[esercizio_id];
+  delete test[chiave];
   await aggiorna({ blocco: { ...b, test } }, ['blocco']);
 }
 
@@ -387,12 +396,12 @@ export async function impostaGiri(sedutaId: string, giri: number): Promise<void>
 }
 
 /** Chiave del carico corrente: la seconda riga ×12 ha un carico suo, separato dal Target dello stesso esercizio. */
-export function chiaveCorrente(e: Pick<EsercizioSeduta, 'esercizio_id' | 'seconda_riga'>): string {
-  return e.seconda_riga ? `${e.esercizio_id}#2` : e.esercizio_id;
+export function chiaveCorrente(e: Pick<EsercizioSeduta, 'esercizio_id' | 'seconda_riga' | 'rm_test'>): string {
+  return e.seconda_riga ? `${e.esercizio_id}#2` : chiaveCarico(e);
 }
 
 /** Carico corrente di un esercizio nel blocco (SPEC §9.2b). */
-export function caricoCorrenteDi(e: Pick<EsercizioSeduta, 'esercizio_id' | 'seconda_riga'>): CaricoCorrente | undefined {
+export function caricoCorrenteDi(e: Pick<EsercizioSeduta, 'esercizio_id' | 'seconda_riga' | 'rm_test'>): CaricoCorrente | undefined {
   return stato.value.blocco?.carichiCorrenti?.[chiaveCorrente(e)];
 }
 
@@ -439,8 +448,8 @@ export async function aggiornaSerie(sedutaId: string, slot: number, n: number, m
     corrente.kg_prev = mod.kg;
     // Profilo carichi: il carico scelto a mano diventa il carico corrente dell'esercizio (ruoli a carico fisso).
     if (!fondamentale && esSedutaRiga && !esSedutaRiga.seconda_riga) {
-      const prec = p.carichi?.[es.esercizio_id] ?? b.test[es.esercizio_id];
-      profiloNuovo = aggiornaProfiloCarichi(profiloNuovo, { esercizio_id: es.esercizio_id, kg: prec?.kg ?? mod.kg, rip: prec?.rip ?? corrente.rip_prev, modo: prec?.modo ?? 'serie_unica', caricoCorrente: mod.kg, massimale: (prec as CaricoProfilo | undefined)?.massimale, data: new Date().toISOString(), origine: 'manuale' });
+      const prec = p.carichi?.[chiave] ?? b.test[chiave] ?? p.carichi?.[es.esercizio_id] ?? b.test[es.esercizio_id];
+      profiloNuovo = aggiornaProfiloCarichi(profiloNuovo, { esercizio_id: es.esercizio_id, chiave: esSedutaRiga.rm_test ? chiave : undefined, kg: prec?.kg ?? mod.kg, rip: prec?.rip ?? corrente.rip_prev, modo: prec?.modo ?? 'serie_unica', caricoCorrente: mod.kg, massimale: (prec as CaricoProfilo | undefined)?.massimale, data: new Date().toISOString(), origine: 'manuale' });
     }
   }
   if (mod.fatta && corrente.rip !== undefined && corrente.rip < corrente.rip_prev) {
@@ -556,14 +565,14 @@ export async function sostituisciEsercizio(sedutaId: string, slot: number, nuovo
   const test = { ...b.test };
   // Carico: se l'alternativa ha un test usa quello, altrimenti eredita quello dell'originale (modificabile).
   // In fase di test l'alternativa si testa da sé: niente eredità.
-  if (s.fase !== 'test' && !test[nuovoId] && test[vecchioId]) test[nuovoId] = { ...test[vecchioId], esercizio_id: nuovoId };
+  if (s.fase !== 'test' && !test[nuovoId] && testDi(es, test)) test[nuovoId] = { ...testDi(es, test)!, esercizio_id: nuovoId };
   const carichiCorrenti = { ...(b.carichiCorrenti ?? {}) };
-  if (s.fase !== 'test' && !carichiCorrenti[nuovoId] && carichiCorrenti[vecchioId]) carichiCorrenti[nuovoId] = { ...carichiCorrenti[vecchioId] };
+  if (s.fase !== 'test' && !carichiCorrenti[nuovoId] && carichiCorrenti[chiaveCarico(es)]) carichiCorrenti[nuovoId] = { ...carichiCorrenti[chiaveCarico(es)] };
 
-  const aggiornaEs = (sd: Seduta): Seduta => ({ ...sd, esercizi: sd.esercizi.map((e) => (e.slot === slot && e.esercizio_id === vecchioId ? { ...e, esercizio_id: nuovoId } : e)) });
+  const aggiornaEs = (sd: Seduta): Seduta => ({ ...sd, esercizi: sd.esercizi.map((e) => ((e.slot === slot || s.testBreve) && chiaveCarico(e) === chiaveCarico(es) ? { ...e, esercizio_id: nuovoId, rm_test: undefined } : e)) });
   const sedute = b.sedute.map((sd) => {
     if (sd.id === sedutaId) return aggiornaEs(sd);
-    if (permanente && sd.stato === 'futura' && sd.giorno === s.giorno) return aggiornaEs(sd);
+    if (permanente && sd.stato === 'futura' && (sd.giorno === s.giorno || s.testBreve)) return aggiornaEs(sd);
     return sd;
   });
   const profiloNuovo = permanente ? { ...p, sostituzioni: { ...p.sostituzioni, [vecchioId]: nuovoId } } : p;
@@ -679,10 +688,10 @@ export async function azzeraDatiProva(): Promise<void> {
     test[id] = { ...resto, rm1: rm1_test ?? t.rm1 };
   }
   const carichi: Record<string, CaricoProfilo> = { ...(p.carichi ?? {}) };
-  for (const c of Object.values(carichi)) {
-    const t = test[c.esercizio_id];
-    carichi[c.esercizio_id] = t
-      ? { esercizio_id: c.esercizio_id, kg: t.kg, rip: t.rip, modo: t.modo, massimale: t.rm1, rir: t.rir, data: c.data, origine: 'test' }
+  for (const [chiave, c] of Object.entries(carichi)) {
+    const t = test[chiave];
+    carichi[chiave] = t
+      ? { esercizio_id: c.esercizio_id, chiave: c.chiave, kg: t.kg, rip: t.rip, modo: t.modo, massimale: t.rm1, rir: t.rir, data: c.data, origine: 'test' }
       : { ...c, caricoCorrente: undefined, massimale: c.origine === 'ricalcolo' ? undefined : c.massimale, origine: c.origine === 'ricalcolo' ? 'test' : c.origine };
   }
   const registro = { ...stato.value.registro };

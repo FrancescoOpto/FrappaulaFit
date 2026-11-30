@@ -103,6 +103,8 @@ export interface ObiettivoAttivo {
 /** Profilo carichi per esercizio (SPEC_PIANIFICATORE §7.1): la fonte dei moduli, indipendente dal blocco. */
 export interface CaricoProfilo {
   esercizio_id: string;
+  /** Chiave nel profilo se diversa da `esercizio_id` (es. "leg_curl@14": secondo test dello stesso esercizio). */
+  chiave?: string;
   kg: number;
   rip: number;
   modo: TestMode;
@@ -363,6 +365,8 @@ export interface EsercizioSeduta {
   fattore_lavoro?: number;
   /** Stazione del circuito PHA (§12b): serie = giri, ripetizioni nel range 10–15 con 1–2 di riserva. */
   circuito?: string;
+  /** Stesso esercizio già testato in un'altra seduta con un altro RM (es. leg curl 12 e 14): questo ha test e carico suoi. */
+  rm_test?: number;
 }
 
 export interface Seduta {
@@ -376,6 +380,8 @@ export interface Seduta {
   /** Modulo e tipo di ciclo (Preservazione: 77/82/S; "ponte" = primo ciclo dopo un cambio di modulo). */
   modulo?: Modulo;
   cicloTipo?: CicloPreservazione | 'ponte';
+  /** Test breve (§4.3, 30/11): solo gli esercizi senza carico, presi da più giorni. */
+  testBreve?: boolean;
   /** Riga della tabella di progressione da usare (fasi accorciate, §6b); se assente vale `cicloFase`. */
   rigaTabella?: number;
   /** Blocco di riferimento (1–3) dei dati di questa seduta, nei piani composti. */

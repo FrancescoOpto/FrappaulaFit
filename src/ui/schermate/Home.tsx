@@ -125,7 +125,8 @@ export function Home() {
       {b.parametriInAttesa ? <Avviso tipo="info">Nuovi parametri in attesa: si applicano dal prossimo ciclo.</Avviso> : null}
       {b.stato === 'test' && prossima ? (
         <Avviso tipo="info">
-          Prima settimana: si testano i carichi di tutti gli esercizi del programma. Fondamentali con la stima del massimale (reps e carico di una prova, consigliate 3–5 ripetizioni); gli altri con una serie unica a 10, 12 o 14 ripetizioni a cedimento. Da questi valori l'app calcola tutti i carichi.
+          {prossima.testBreve ? 'Test breve: si testano solo gli esercizi che non hanno ancora un carico, gli altri usano quelli già salvati. ' : ''}
+          {prossima.testBreve ? '' : 'Prima settimana: si testano i carichi di tutti gli esercizi del programma. '}Fondamentali con la stima del massimale (reps e carico di una prova, consigliate 3–5 ripetizioni); gli altri con una serie unica a 10, 12 o 14 ripetizioni a cedimento. Da questi valori l'app calcola tutti i carichi.
         </Avviso>
       ) : null}
       {b.stato === 'in_corso' && prossima && prossima.fase === 'fase1' && prossima.cicloFase === 1 && prossima.giorno === 1 && prossima.stato === 'futura' ? (
@@ -152,7 +153,7 @@ export function Home() {
 
       <div class="colonna" style="gap:4px">
         <div class="sezione-titolo">
-          <h2>{prossima?.fase === 'test' ? (ibrido ? 'Sedute di test' : 'Settimana di test') : 'Questo ciclo'}</h2>
+          <h2>{prossima?.fase === 'test' ? (prossima.testBreve ? 'Test breve' : ibrido ? 'Sedute di test' : 'Settimana di test') : 'Questo ciclo'}</h2>
           <span class="piccolo">{seduteCiclo.filter((s) => s.stato === 'completata').length}/{seduteCiclo.length}</span>
         </div>
         <div class="lista-sedute">

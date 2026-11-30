@@ -178,10 +178,13 @@ describe('blocco Preservazione e cambio obiettivo (§6, §7, §12.8)', () => {
     expect(esito.chiuso.sedute.every((s) => s.ciclo <= 4)).toBe(true);
     expect(esito.chiuso.test).toEqual(massa.test);
     expect(esito.nuovo.modulo).toBe('preservazione');
-    expect(esito.nuovo.sedute[0].cicloTipo).toBe('ponte');
-    expect(esito.nuovo.sedute[0].fase).toBe('fase1');
+    // 30/11: prima un test breve dei soli esercizi senza carico (mai i fondamentali già noti), poi il ciclo ponte.
+    expect(esito.nuovo.sedute.filter((s) => s.fase === 'test').every((s) => s.testBreve)).toBe(true);
+    expect(esito.nuovo.sedute.filter((s) => s.fase === 'test').flatMap((s) => s.esercizi).some((e) => carichi[e.esercizio_id])).toBe(false);
+    const primaLavoro = esito.nuovo.sedute.find((s) => s.fase !== 'test')!;
+    expect(primaLavoro.cicloTipo).toBe('ponte');
+    expect(primaLavoro.fase).toBe('fase1');
     expect(esito.nuovo.test.panca_piana.rm1).toBe(101.5);
-    expect(esito.nuovo.sedute.some((s) => s.fase === 'test')).toBe(false);
   });
 
   it('Dimagrimento → Massa con carichi recenti: nessun test, ciclo ponte; senza carichi recenti: test', () => {

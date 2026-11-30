@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { EsercizioSeduta, Fase, Gruppo, RegistroEsercizio, Seduta as TSeduta, SerieRegistrata } from '../../tipi';
 import { CARICO_MODO, NOMI_GRUPPI, esercizio as trovaEsercizio } from '../../data/esercizi';
 import { alternative } from '../../motore/generatore';
-import { durataStimata, minuti, prescrizione, rigaDi, serieRip } from '../../motore/prescrizione';
+import { chiaveCarico, durataStimata, minuti, prescrizione, rigaDi, serieRip } from '../../motore/prescrizione';
 import { percentualeRM, stimaMassimale } from '../../motore/carichi';
 import { CIRCUITO, tempiCircuito } from '../../data/tabelle';
 import {
@@ -105,10 +105,10 @@ function RigaTest({ s, es }: { s: TSeduta; es: EsercizioSeduta }) {
   const b = blocco.value!;
   const p = profilo.value!;
   const def = trovaEsercizio(es.esercizio_id, p.esercizi_personalizzati);
-  const t = b.test[es.esercizio_id];
+  const t = b.test[chiaveCarico(es)];
   const pr = prescrizione(es, s, b.test, impostazioni.value, 0, p.fondamentali_promossi ?? []);
   const stima = pr.modoTest === 'stima';
-  const precedente = testBloccoPrecedente(es.esercizio_id);
+  const precedente = testBloccoPrecedente(chiaveCarico(es));
   const [aperta, setAperta] = useState(!t);
   const [kg, setKg] = useState(t ? String(t.kg) : '');
   const [rip, setRip] = useState(t ? String(t.rip) : precedente?.modo === 'stima' ? String(precedente.rip) : '3');
@@ -138,7 +138,7 @@ function RigaTest({ s, es }: { s: TSeduta; es: EsercizioSeduta }) {
     setRisultato(null);
   };
   const salvaSerie = async () => {
-    await salvaTest(es.esercizio_id, k, pr.rip, 'serie_unica');
+    await salvaTest(es.esercizio_id, k, pr.rip, 'serie_unica', 0, es.rm_test);
     setAperta(false);
   };
   const riferimento = risultato ?? t?.rm1 ?? precedente?.rm1 ?? (kgOk && ripOk && k > 0 ? Math.round(k * 36 / (37 - r - rir)) : 0);
@@ -200,6 +200,7 @@ function RigaTest({ s, es }: { s: TSeduta; es: EsercizioSeduta }) {
           ) : (
             <>
               <h3>Serie unica di test</h3>
+              {es.rm_test ? <p class="piccolo">In questa seduta l'esercizio si fa con più ripetizioni: ha un test e un carico suoi ({pr.rip}RM), separati dall'altro giorno.</p> : null}
               <p class="piccolo">Devi fare un test <b>{pr.rip}RM</b>: il peso più alto possibile con cui riesci a fare {pr.rip} ripetizioni a cedimento tecnico. {modo?.testo}{notaMultipower}</p>
               <p class="piccolo">Se ne fai più di {pr.rip + 2} il peso era leggero: ripeti dopo 3 minuti con più carico. Meglio farsi contare le ripetizioni o filmarsi.</p>
               {precedente ? <p class="piccolo">Blocco precedente: {precedente.modo === 'stima' ? `1@${precedente.rm1} kg` : `${precedente.rip}@${precedente.kg} kg`}.</p> : null}
@@ -487,7 +488,7 @@ export function Seduta({ id }: { id: string }) {
   const giri = stazioni.length ? reg?.giri ?? prescrizioneDi(stazioni[0], s).serie : 0;
   const serieClassica = (e: EsercizioSeduta) => reg?.esercizi[e.slot]?.serie.filter((x) => !x.stripping).length ?? serieRip(e.ruolo, s.fase as Exclude<Fase, 'test'>, rigaDi(s), e)[0];
   const durata = s.fase === 'test' ? 0 : durataStimata(s.esercizi.map((e) => ({ ruolo: e.ruolo, serie: e.circuito ? giri : serieClassica(e), superserie: e.superserie, circuito: e.circuito })), impostazioni.value.recuperi, tempiCircuito(b.parametri.obiettivoIbrido));
-  const testMancanti = s.fase === 'test' ? s.esercizi.filter((e) => !b.test[e.esercizio_id]).length : 0;
+  const testMancanti = s.fase === 'test' ? s.esercizi.filter((e) => !b.test[chiaveCarico(e)]).length : 0;
   const testFatti = s.esercizi.length - testMancanti;
   const tuttiTestDelBlocco = b.sedute.filter((x) => x.fase === 'test').every((x) => x.stato === 'completata' || x.id === s.id);
   const gruppiSeduta = gruppi({ ...s, esercizi: classiche });

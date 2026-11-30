@@ -33,6 +33,16 @@ export function modoTest(es: Pick<EsercizioSeduta, 'esercizio_id' | 'ruolo'>, pr
   return 'serie_unica';
 }
 
+/** Chiave di test e carichi: l'id dell'esercizio, oppure "id@RM" per il secondo test dello stesso esercizio. */
+export function chiaveCarico(e: Pick<EsercizioSeduta, 'esercizio_id' | 'rm_test'>): string {
+  return e.rm_test ? `${e.esercizio_id}@${e.rm_test}` : e.esercizio_id;
+}
+
+/** Test dell'esercizio; il secondo RM dello stesso esercizio, finché non è testato, usa il carico del primo. */
+export function testDi(e: Pick<EsercizioSeduta, 'esercizio_id' | 'rm_test'>, test: Record<string, RisultatoTest>): RisultatoTest | undefined {
+  return test[chiaveCarico(e)] ?? test[e.esercizio_id];
+}
+
 /** N della serie unica di test = ripetizioni di lavoro della Fase 1 + 2, limitato a 10–14 (TEST_INIZIO_BLOCCO §2.2). */
 export function ripetizioniTest(es: EsercizioSeduta): 10 | 12 | 14 {
   if (es.ruolo === 'R1' || es.ruolo === 'L') return 10;
@@ -108,8 +118,9 @@ export function prescrizione(
   corrente?: CaricoCorrente,
 ): Prescrizione {
   // Variante di fase senza test: eredita il carico dall'esercizio di Fase 1 dello stesso slot (BLOCCO2 §A3).
-  const ereditatoDa = !test[es.esercizio_id] && es.eredita_da && test[es.eredita_da] ? es.eredita_da : undefined;
-  const t = test[es.esercizio_id] ?? (ereditatoDa ? test[ereditatoDa] : undefined);
+  const proprio = testDi(es, test);
+  const ereditatoDa = !proprio && es.eredita_da && test[es.eredita_da] ? es.eredita_da : undefined;
+  const t = proprio ?? (ereditatoDa ? test[ereditatoDa] : undefined);
 
   if (seduta.fase === 'test') {
     const modo = modoTest(es, promossi);

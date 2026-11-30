@@ -1,10 +1,12 @@
-import type { Blocco, CaricoProfilo, CicloPreservazione, Fase, Obiettivo, ObiettivoAttivo, ParametriGeneratore, Profilo, RisultatoTest, Seduta, Tappa } from '../tipi';
+import type { Blocco, CaricoProfilo, CicloPreservazione, EsercizioSeduta, Fase, Obiettivo, ObiettivoAttivo, ParametriGeneratore, Profilo, RisultatoTest, Seduta, Tappa } from '../tipi';
 import { contenitorePer } from '../data/contenitori';
 import { eserciziPerFase, generaSettimana, nuovoBlocco, nuovoBloccoComposto, primoCicloModificabile, type ProfiloGen } from './generatore';
 import { compongoPiano, righeTabella } from './composizione';
-import { faseDelCiclo, pianoDimagrimento, trasformaPreservazione } from './preservazione';
+import { faseDelCiclo, percentualeLeggera, pianoDimagrimento, trasformaPreservazione } from './preservazione';
+import { chiaveCarico, modoTest } from './prescrizione';
+import { doppiRM, segnaDoppiRM, testBreve, testDegliUsati } from './carichiTest';
 import { ENERGIA_PER_OBIETTIVO } from './pianificatore';
-import { RECUPERI_DEFAULT } from '../data/tabelle';
+import { FATTORE_LAVORO_DEFAULT, RECUPERI_DEFAULT } from '../data/tabelle';
 
 // Moduli di programma (SPEC_PIANIFICATORE §4, §6, §7): Preservazione come blocco, cambio obiettivo
 // senza test, profilo carichi come fonte dei moduli. Funzioni pure.
@@ -15,7 +17,7 @@ export type ProfiloModulo = ProfiloGen & Partial<Pick<Profilo, 'carichi' | 'obie
 export function testDalProfilo(carichi: Record<string, CaricoProfilo> = {}): Record<string, RisultatoTest> {
   const out: Record<string, RisultatoTest> = {};
   for (const c of Object.values(carichi)) {
-    out[c.esercizio_id] = { esercizio_id: c.esercizio_id, kg: c.caricoCorrente ?? c.kg, rip: c.rip, modo: c.modo, rm1: c.massimale };
+    out[c.chiave ?? c.esercizio_id] = { esercizio_id: c.esercizio_id, kg: c.caricoCorrente ?? c.kg, rip: c.rip, modo: c.modo, rm1: c.massimale };
   }
   return out;
 }
@@ -56,45 +58,42 @@ export function serveRientro(obiettivo: Pick<ObiettivoAttivo, 'regolare'> | unde
  * Senza rientro: sessioni del Blocco 3 (a 4 giorni, altrimenti il contenitore generico) trasformate.
  * Con `rientro`: tutto sul Blocco 1 (stessi esercizi per test, Fase 1 e Preservazione, quindi un solo test copre
  * tutti i carichi): Test + 3 cicli di Fase 1 (righe di tabella 1, 3, 5) + Preservazione con il resto.
+ * `conTest`: true = test di tutti gli esercizi usati; 'breve' = solo quelli senza carico nel profilo; false = nessuno.
  */
-export function nuovoBloccoPreservazione(parametri: ParametriGeneratore, profilo: ProfiloModulo, cicli: number, conTest: boolean, numero = 1, ponte = false, rientro = false): Blocco {
-  const piano = pianoDimagrimento(cicli, conTest, rientro);
+export function nuovoBloccoPreservazione(parametri: ParametriGeneratore, profilo: ProfiloModulo, cicli: number, conTest: boolean | 'breve', numero = 1, ponte = false, rientro = false): Blocco {
+  const piano = pianoDimagrimento(cicli, Boolean(conTest), rientro);
   const numeroSorgente = piano.rientro ? 1 : parametri.N === 4 && parametri.preset === 'uomo_base' ? 3 : numero;
   const settimana = generaSettimana(parametri, profilo, numeroSorgente);
   const id = `p${numero}-${Date.now().toString(36)}`;
   const seq = piano.seq;
   // v2 §4.3/§4.7: stesse serie del blocco; la scala per tempo interviene solo se la seduta stimata supera T.
-  const opz = { preferisciMacchine: profilo.obiettivoAttivo?.preferisciMacchine, resistenza: profilo.obiettivoAttivo?.resistenza, T: parametri.T, recuperi: profilo.impostazioni?.recuperi ?? RECUPERI_DEFAULT };
-  const sedute: Seduta[] = [];
-  let numeroSeduta = 0;
-  let ciclo = 0;
+  const opz = { preferisciMacchine: profilo.obiettivoAttivo?.preferisciMacchine, resistenza: profilo.obiettivoAttivo?.resistenza, T: parametri.T, recuperi: profilo.impostazioni?.recuperi ?? RECUPERI_DEFAULT, leggera: piano.rientro ? percentualeLeggera(profilo.impostazioni?.fattore_lavoro ?? FATTORE_LAVORO_DEFAULT) : undefined };
+  const lavoro: Seduta[] = [];
+  let ciclo = piano.test ? 1 : 0;
   const contaFase: Partial<Record<Fase, number>> = {};
-  const aggiungi = (fase: Fase, cicloFase: number, cicloTipo: CicloPreservazione | 'ponte' | undefined, trasforma: (es: Seduta['esercizi'], g: number) => Seduta['esercizi'], extra: Partial<Seduta> = {}) => {
-    ciclo++;
-    for (let g = 0; g < parametri.N; g++) {
-      numeroSeduta++;
-      contaFase[fase] = (contaFase[fase] ?? 0) + 1;
-      const s = settimana.sessioni[g];
-      // Lo scarico della Preservazione è lo scarico del blocco di riferimento, senza modifiche (v2 §4.3).
-      const base = eserciziPerFase(s, settimana.contenitore.sessioni[g], fase === 'test' ? 'test' : fase === 'scarico' ? 'scarico' : 'fase1', parametri, profilo.sostituzioni);
-      sedute.push({
-        id: `${id}-${numeroSeduta}`,
-        numero: numeroSeduta,
-        fase,
-        ciclo,
-        cicloFase,
-        giorno: g + 1,
-        nome: fase === 'test' ? `Test ${contaFase[fase]}` : fase === 'scarico' ? `Scarico ${contaFase[fase]}` : `Seduta ${contaFase[fase]}`,
-        etichetta: `${s.nome} · ${s.etichetta}`,
-        stato: 'futura',
-        esercizi: trasforma(base, g),
-        modulo: fase === 'test' ? 'test' : fase === 'scarico' ? 'scarico' : 'preservazione',
-        cicloTipo,
-        ...extra,
-      });
-    }
+  const eserciziDi = (g: number, fase: 'test' | 'fase1' | 'scarico') => eserciziPerFase(settimana.sessioni[g], settimana.contenitore.sessioni[g], fase, parametri, profilo.sostituzioni);
+  const nuovaSeduta = (fase: Fase, cicloSeduta: number, cicloFase: number, g: number, esercizi: Seduta['esercizi'], extra: Partial<Seduta>): Seduta => {
+    contaFase[fase] = (contaFase[fase] ?? 0) + 1;
+    const s = settimana.sessioni[g];
+    return {
+      id: '',
+      numero: 0,
+      fase,
+      ciclo: cicloSeduta,
+      cicloFase,
+      giorno: g + 1,
+      nome: fase === 'test' ? `Test ${contaFase[fase]}` : fase === 'scarico' ? `Scarico ${contaFase[fase]}` : `Seduta ${contaFase[fase]}`,
+      etichetta: `${s.nome} · ${s.etichetta}`,
+      stato: 'futura',
+      esercizi,
+      ...extra,
+    };
   };
-  if (piano.test) aggiungi('test', 1, undefined, (es) => es);
+  const aggiungi = (fase: Exclude<Fase, 'test'>, cicloFase: number, cicloTipo: CicloPreservazione | 'ponte' | undefined, trasforma: (es: Seduta['esercizi']) => Seduta['esercizi'], extra: Partial<Seduta> = {}) => {
+    ciclo++;
+    // Lo scarico della Preservazione è lo scarico del blocco di riferimento, senza modifiche (v2 §4.3).
+    for (let g = 0; g < parametri.N; g++) lavoro.push(nuovaSeduta(fase, ciclo, cicloFase, g, trasforma(eserciziDi(g, fase === 'scarico' ? 'scarico' : 'fase1')), { modulo: fase === 'scarico' ? 'scarico' : 'preservazione', cicloTipo, ...extra }));
+  };
   // Rientro: Fase 1 del Blocco 1 accorciata con la regola dei gradini (§6b), carichi del blocco (nessuna trasformazione).
   const righe = righeTabella(piano.rientro);
   for (let i = 0; i < piano.rientro; i++) aggiungi('fase1', i + 1, undefined, (es) => es, { modulo: 'rientro', rigaTabella: righe[i], bloccoRif: 1 });
@@ -103,24 +102,57 @@ export function nuovoBloccoPreservazione(parametri: ParametriGeneratore, profilo
     const cicloFase = seq.slice(0, i + 1).filter((x) => x === c).length;
     aggiungi(fase, cicloFase, ponte && i === 0 && !piano.rientro ? 'ponte' : c, (es) => trasformaPreservazione(es, c, opz, parametri.esclusi));
   });
+  // Test: solo gli esercizi che il piano usa davvero, compresi quelli che compaiono solo nello scarico (30/11).
+  const testBase = Array.from({ length: parametri.N }, (_, g) => nuovaSeduta('test', 1, 1, g, eserciziDi(g, 'test'), { modulo: 'test' }));
+  const doppi = doppiRM(testBase);
+  const lavoroSegnato = segnaDoppiRM(lavoro, doppi);
+  const testPieno = testDegliUsati(segnaDoppiRM(testBase, doppi), lavoroSegnato);
+  const carichi = profilo.carichi ?? {};
+  const test = conTest === true && piano.test ? {} : testDalProfilo(carichi);
+  let sediTest: Seduta[] = [];
+  if (piano.test && conTest === 'breve') {
+    const mancanti = testPieno.flatMap((s) => s.esercizi).filter((e, i, v) => !haCarico(e, carichi) && v.findIndex((x) => chiaveCarico(x) === chiaveCarico(e)) === i);
+    for (const e of mancanti) delete test[chiaveCarico(e)];
+    sediTest = testBreve(mancanti, testPieno[0]);
+  } else if (piano.test) sediTest = testPieno;
+  const sedute = [...sediTest, ...lavoroSegnato].map((s, i) => ({ ...s, numero: i + 1, id: `${id}-${i + 1}` }));
   const energia = profilo.obiettivoAttivo?.energia ?? ENERGIA_PER_OBIETTIVO.definizione;
   const tappe: Tappa[] = [];
-  if (piano.test) tappe.push({ modulo: 'test', obiettivo: 'definizione', cicli: 1, energia });
+  if (sediTest.length) tappe.push({ modulo: 'test', obiettivo: 'definizione', cicli: 1, energia });
   if (piano.rientro) tappe.push({ modulo: 'rientro', obiettivo: 'definizione', cicli: piano.rientro, energia, fase: 'fase1', bloccoRif: 1 });
   tappe.push({ modulo: 'preservazione', obiettivo: 'definizione', cicli: seq.length, energia, cicliPreservazione: seq });
   return {
     id,
     numero,
-    stato: piano.test ? 'test' : 'in_corso',
+    stato: sediTest.length ? 'test' : 'in_corso',
     contenitore_id: settimana.contenitore.id,
     sedute,
-    test: piano.test ? {} : testDalProfilo(profilo.carichi),
+    test,
     correzioni: {},
     parametri: { ...parametri, priorita: [...parametri.priorita], esclusi: [...parametri.esclusi] },
     creato: new Date().toISOString(),
     modulo: 'preservazione',
     tappe,
   };
+}
+
+/** L'esercizio ha un carico nel profilo (per i fondamentali: un massimale). */
+function haCarico(e: EsercizioSeduta, carichi: Record<string, CaricoProfilo>): boolean {
+  const c = carichi[chiaveCarico(e)] ?? carichi[e.esercizio_id];
+  return modoTest(e) === 'stima' ? (c?.massimale ?? 0) > 0 : Boolean(c);
+}
+
+/**
+ * Dimagrimento da un profilo esistente (§4.3): senza nessun carico test completo; con i carichi, test breve dei soli
+ * esercizi che ne sono privi (nessun test se ci sono tutti). La regola di avvio decide il rientro.
+ */
+export function avvioDimagrimento(parametri: ParametriGeneratore, profilo: ProfiloModulo, obiettivo: ObiettivoAttivo, numero: number, ponte: boolean): Blocco {
+  const carichi = profilo.carichi ?? {};
+  const p: ProfiloModulo = { ...profilo, obiettivoAttivo: obiettivo };
+  const rientro = serveRientro(obiettivo, carichi);
+  if (!Object.keys(carichi).length) return nuovoBloccoPreservazione(parametri, p, obiettivo.settimane, true, numero, false, rientro);
+  const breve = nuovoBloccoPreservazione(parametri, p, obiettivo.settimane, 'breve', numero, ponte, rientro);
+  return breve.sedute.some((s) => s.fase === 'test') ? breve : nuovoBloccoPreservazione(parametri, p, obiettivo.settimane, false, numero, ponte, rientro);
 }
 
 /**
@@ -208,10 +240,7 @@ export function cambiaObiettivo(blocco: Blocco, profilo: ProfiloModulo, obiettiv
     const tentativo = nuovoBloccoIbrido(parametri, profiloConObiettivo, obiettivo.tipo, false, numero, true, obiettivo.settimane);
     nuovo = serveTest(tentativo, carichi) && !carichiRecenti(carichi) ? nuovoBloccoIbrido(parametri, profiloConObiettivo, obiettivo.tipo, true, numero, false, obiettivo.settimane) : tentativo;
   } else if (obiettivo.tipo === 'definizione') {
-    // Regola di avvio (§4.3): senza allenamento regolare o senza massimali salvati, prima 3 cicli di Fase 1.
-    const rientro = serveRientro(obiettivo, carichi);
-    const tentativo = nuovoBloccoPreservazione(parametri, profiloConObiettivo, obiettivo.settimane, false, numero, true, rientro);
-    nuovo = !Object.keys(carichi).length || (rientro && serveTest(tentativo, carichi)) ? nuovoBloccoPreservazione(parametri, profiloConObiettivo, obiettivo.settimane, true, numero, false, rientro) : tentativo;
+    nuovo = avvioDimagrimento(parametri, profiloConObiettivo, obiettivo, numero, true);
   } else {
     const bloccoNuovo = nuovoBloccoIpertrofia(parametri, profiloConObiettivo, obiettivo.tipo, false, numero, true, obiettivo.settimane);
     nuovo = serveTest(bloccoNuovo, carichi) && !carichiRecenti(carichi) ? nuovoBloccoIpertrofia(parametri, profiloConObiettivo, obiettivo.tipo, true, numero, false, obiettivo.settimane) : bloccoNuovo;
@@ -219,7 +248,7 @@ export function cambiaObiettivo(blocco: Blocco, profilo: ProfiloModulo, obiettiv
   return {
     chiuso,
     nuovo,
-    perche: `Il blocco ${blocco.numero} si chiude al ciclo ${confine}; il nuovo modulo parte con un ciclo ponte ai carichi del profilo, senza rifare i test.`,
+    perche: `Il blocco ${blocco.numero} si chiude al ciclo ${confine}; ${nuovo.sedute.some((s) => s.testBreve) ? 'prima un test breve dei soli esercizi senza carico, poi il nuovo modulo ai carichi del profilo.' : nuovo.sedute.some((s) => s.fase === 'test' && s.ciclo === 1) ? 'il nuovo modulo parte con la settimana di test.' : nuovo.sedute[0]?.modulo === 'rientro' ? 'il nuovo modulo parte con il rientro ai carichi del profilo, senza rifare i test.' : 'il nuovo modulo parte con un ciclo ponte ai carichi del profilo, senza rifare i test.'}`,
   };
 }
 

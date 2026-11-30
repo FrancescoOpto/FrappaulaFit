@@ -29,7 +29,7 @@ import {
   TARGET_SETTIMANALE,
   tempiCircuito,
 } from '../data/tabelle';
-import { durataStimata, minuti, serieRip } from './prescrizione';
+import { chiaveCarico, durataStimata, minuti, serieRip } from './prescrizione';
 import { scalaPerTempo } from './preservazione';
 import { righeTabella } from './composizione';
 import type { SegmentoPiano } from '../tipi';
@@ -586,11 +586,13 @@ export function rigeneraSeduteFuture(blocco: Blocco, nuovi: ParametriGeneratore,
 export function eserciziDaTestare(blocco: Blocco): EsercizioSeduta[] {
   const visti = new Map<string, EsercizioSeduta>();
   for (const s of blocco.sedute) {
-    if (s.fase !== 'test' && blocco.sedute.some((x) => x.fase === 'test')) continue;
+    // Il test breve copre solo gli esercizi senza carico: l'elenco completo viene anche dalle sedute di lavoro.
+    if (s.fase !== 'test' && blocco.sedute.some((x) => x.fase === 'test' && !x.testBreve)) continue;
     for (const e of s.esercizi) {
-      const prec = visti.get(e.esercizio_id);
+      const chiave = chiaveCarico(e);
+      const prec = visti.get(chiave);
       // R1 prevale su L (stesso esercizio testato una volta sola).
-      if (!prec || (prec.ruolo !== 'R1' && e.ruolo === 'R1')) visti.set(e.esercizio_id, e);
+      if (!prec || (prec.ruolo !== 'R1' && e.ruolo === 'R1')) visti.set(chiave, e);
     }
   }
   return [...visti.values()];

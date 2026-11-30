@@ -83,7 +83,9 @@ describe('Dimagrimento: regola di avvio', () => {
     for (const s of massa.sedute) for (const e of s.esercizi) if (!tutti[e.esercizio_id]) tutti[e.esercizio_id] = { esercizio_id: e.esercizio_id, kg: 20, rip: 10, modo: 'serie_unica', data: oggi, origine: 'test' };
     const p = { ...profilo, carichi: tutti, parametri: par };
     const subito = cambiaObiettivo(massa, p, ob(true)).nuovo;
-    expect(subito.sedute[0].cicloTipo).toBe('ponte');
+    // 30/11: prima il test breve degli esercizi del Blocco 3 che il Blocco 1 non ha.
+    expect(subito.sedute[0].testBreve).toBe(true);
+    expect(subito.sedute.find((s) => s.fase !== 'test')!.cicloTipo).toBe('ponte');
     expect(subito.sedute.some((s) => s.modulo === 'rientro')).toBe(false);
     const rientro = cambiaObiettivo(massa, p, ob(false)).nuovo;
     expect(rientro.sedute.some((s) => s.fase === 'test')).toBe(false);

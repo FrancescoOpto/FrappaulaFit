@@ -64,6 +64,16 @@ export interface OpzioniPreservazione {
   /** Tetto di durata in minuti: se la seduta stimata lo supera si applica la scala di §4.7. */
   T?: number;
   recuperi?: Record<Ruolo, number>;
+  /**
+   * Rientro sul Blocco 1 (§4.3): le sedute leggere di panca e squat (ruolo L) restano leggere, a questa frazione del
+   * massimale (riga 1 della Fase 1: 3×8 @11RM). Senza, anche L sale al 77/82 % e panca e squat sono pesanti due volte.
+   */
+  leggera?: number;
+}
+
+/** Seduta leggera nel rientro: 3×8 @11RM con il fattore di lavoro (0,9 × 26/36 = 65 % del massimale). */
+export function percentualeLeggera(fattore: number): number {
+  return Math.round(((fattore * (37 - 11)) / 36) * 1000) / 1000;
 }
 
 function eFondamentale(ruolo: Ruolo): boolean {
@@ -92,6 +102,10 @@ export function trasformaPreservazione(esercizi: EsercizioSeduta[], ciclo: Ciclo
   for (const e of esercizi) {
     if (e.seconda_riga || e.senza_carico || e.rest_pause || e.back_off || e.resistenza) continue;
     let base: EsercizioSeduta = { ...e, rest_pause: undefined, back_off: undefined };
+    if (e.ruolo === 'L' && opzioni.leggera) {
+      out.push({ ...base, serie: 3, rip: 8, serie_fisse: true, percentuale: opzioni.leggera });
+      continue;
+    }
     if (eFondamentale(e.ruolo)) {
       const p = PERCENTUALI_PRESERVAZIONE[ciclo];
       out.push({ ...base, serie: p.serie, rip: p.rip, serie_fisse: true, percentuale: p.pct });
