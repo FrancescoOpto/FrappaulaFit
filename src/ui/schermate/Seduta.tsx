@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { EsercizioSeduta, Fase, Gruppo, RegistroEsercizio, Seduta as TSeduta, SerieRegistrata } from '../../tipi';
 import { CARICO_MODO, NOMI_GRUPPI, esercizio as trovaEsercizio } from '../../data/esercizi';
 import { alternative } from '../../motore/generatore';
-import { chiaveCarico, durataStimata, minuti, prescrizione, rigaDi, serieRip } from '../../motore/prescrizione';
+import { chiaveCarico, durataStimata, minuti, modoTest, prescrizione, rigaDi, serieRip } from '../../motore/prescrizione';
 import { percentualeRM, stimaMassimale } from '../../motore/carichi';
 import { CIRCUITO, tempiCircuito } from '../../data/tabelle';
 import {
@@ -105,8 +105,10 @@ function RigaTest({ s, es }: { s: TSeduta; es: EsercizioSeduta }) {
   const b = blocco.value!;
   const p = profilo.value!;
   const def = trovaEsercizio(es.esercizio_id, p.esercizi_personalizzati);
-  const t = b.test[chiaveCarico(es)];
   const pr = prescrizione(es, s, b.test, impostazioni.value, 0, p.fondamentali_promossi ?? []);
+  // Un test fatto nell'altro modo (esercizio guida promosso o retrocesso) va rifatto.
+  const salvato = b.test[chiaveCarico(es)];
+  const t = salvato?.modo === pr.modoTest ? salvato : undefined;
   const stima = pr.modoTest === 'stima';
   const precedente = testBloccoPrecedente(chiaveCarico(es));
   const [aperta, setAperta] = useState(!t);
@@ -488,7 +490,7 @@ export function Seduta({ id }: { id: string }) {
   const giri = stazioni.length ? reg?.giri ?? prescrizioneDi(stazioni[0], s).serie : 0;
   const serieClassica = (e: EsercizioSeduta) => reg?.esercizi[e.slot]?.serie.filter((x) => !x.stripping).length ?? serieRip(e.ruolo, s.fase as Exclude<Fase, 'test'>, rigaDi(s), e)[0];
   const durata = s.fase === 'test' ? 0 : durataStimata(s.esercizi.map((e) => ({ ruolo: e.ruolo, serie: e.circuito ? giri : serieClassica(e), superserie: e.superserie, circuito: e.circuito })), impostazioni.value.recuperi, tempiCircuito(b.parametri.obiettivoIbrido));
-  const testMancanti = s.fase === 'test' ? s.esercizi.filter((e) => !b.test[chiaveCarico(e)]).length : 0;
+  const testMancanti = s.fase === 'test' ? s.esercizi.filter((e) => b.test[chiaveCarico(e)]?.modo !== modoTest(e, p.fondamentali_promossi ?? [])).length : 0;
   const testFatti = s.esercizi.length - testMancanti;
   const tuttiTestDelBlocco = b.sedute.filter((x) => x.fase === 'test').every((x) => x.stato === 'completata' || x.id === s.id);
   const gruppiSeduta = gruppi({ ...s, esercizi: classiche });

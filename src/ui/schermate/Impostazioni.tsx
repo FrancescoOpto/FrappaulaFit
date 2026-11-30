@@ -21,6 +21,7 @@ import {
   promuoviFondamentale,
   rimuoviTest,
   ripristinaCaricoPiano,
+  ripristinaPianoDimagrimento,
   salvaTest,
   sostituisciStato,
   stato,
@@ -33,7 +34,7 @@ import { Energia } from './Energia';
 import { DESCRIZIONE_INTENSITA, DESCRIZIONE_OBIETTIVO_DONNA, NOMI_INTENSITA, NOMI_MODULO, NOMI_OBIETTIVO, NOMI_OBIETTIVO_DONNA, OBIETTIVI_DONNA, nomeObiettivo } from './Setup';
 import { ENERGIA_PER_OBIETTIVO, MESI_DURATA, cicliPerObiettivo, mesiDaCicli, percheIbrido, proponiPiano } from '../../motore/pianificatore';
 import { NOMI_FASI } from '../../data/tabelle';
-import { avvioDimagrimento, eIbrido, serveRientro } from '../../motore/moduli';
+import { avvioDimagrimento, bloccoSorgente, eIbrido, pianoRovinato, serveRientro } from '../../motore/moduli';
 import { descriviComposizione } from '../../motore/composizione';
 import type { ObiettivoAttivo } from '../../tipi';
 import { avviaTimer, chiediPermessoNotifiche, sbloccaAudio } from '../timer';
@@ -63,15 +64,24 @@ function Programma() {
   const [mostraEsclusi, setMostraEsclusi] = useState(false);
   const [esito, setEsito] = useState<string | null>(null);
   const cambiato = JSON.stringify(par) !== JSON.stringify(p.parametri);
-  const anteprima = generaSettimana(par, p, b?.numero ?? 1);
+  const dimagrimento = b?.modulo === 'preservazione' && b.stato !== 'completato';
+  const anteprima = generaSettimana(par, p, dimagrimento ? bloccoSorgente(par, Boolean(b.tappe?.some((t) => t.modulo === 'rientro')), b.numero) : b?.numero ?? 1);
   const daCiclo = b ? primoCicloModificabile(b) : 1;
   const applica = async () => {
     await cambiaParametri(par);
-    setEsito(b && b.stato !== 'completato' ? `Applicato: le sedute dal ciclo ${daCiclo} sono state rigenerate (${anteprima.seduteTotali} sedute in totale nel blocco).` : 'Parametri salvati per il prossimo blocco.');
+    const nuovo = blocco.value;
+    const daTestare = nuovo?.sedute.filter((s) => s.testBreve && s.ciclo === daCiclo).reduce((a, s) => a + s.esercizi.length, 0) ?? 0;
+    setEsito(b && nuovo && b.stato !== 'completato' ? `Applicato: le sedute dal ciclo ${daCiclo} sono state rigenerate (${nuovo.sedute.length} sedute in totale nel blocco).${daTestare ? ` Prima un test breve: ${daTestare} ${daTestare === 1 ? 'esercizio nuovo' : 'esercizi nuovi'} senza carico.` : ''}` : 'Parametri salvati per il prossimo blocco.');
   };
   return (
     <div class="colonna" style="gap:14px">
       <p class="muto">Le modifiche valgono dal prossimo confine di ciclo: le sedute già fatte e i carichi restano.</p>
+      {b && pianoRovinato(b) ? (
+        <>
+          <Avviso>Il piano di Dimagrimento è stato trasformato in un blocco di Massa da un difetto di una versione precedente. Le sedute fatte e i carichi restano: si rimettono a posto le sedute dal ciclo {daCiclo}.</Avviso>
+          <button class="bottone primario pieno" onClick={() => void ripristinaPianoDimagrimento()}>Ripristina il piano di Dimagrimento</button>
+        </>
+      ) : null}
       <div class="campo"><label>Sedute a settimana</label><Scelte valori={[2, 3, 4, 5]} valore={par.N} onCambia={(N) => setPar({ ...par, N })} /><p class="piccolo">{par.preset === 'donna_glutei' ? 'Default 3: le sedute ibride con circuito esistono a 3 sedute; con altri valori la struttura è quella generica provvisoria.' : 'Default 4: il programma dei video esiste a 4 giorni; con altri valori la struttura è generica (regole nostre).'}</p></div>
       <div class="campo"><label>Minuti per seduta (tetto)</label><Scelte valori={[45, 60, 75, 90]} valore={par.T} onCambia={(T) => setPar({ ...par, T })} /></div>
       <div class="campo">

@@ -22,7 +22,7 @@ import type {
 } from '../tipi';
 import { CHIAVI, type Chiave, caricaMeta, caricaStato, salvaChiave, salvaMeta, cancellaTutto, STATO_VUOTO } from './db';
 import { AUTOCORREZIONE_CICLO, AUTOCORREZIONE_SERIE, FATTORE_LAVORO_DEFAULT, RECUPERI_DEFAULT, STRIPPING, tempiCircuito } from '../data/tabelle';
-import { nuovoBlocco, rigeneraSeduteFuture } from '../motore/generatore';
+import { nuovoBlocco } from '../motore/generatore';
 import { bloccoSuccessivo } from '../motore/composizione';
 import { chiaveCarico, prescrizione, testDi } from '../motore/prescrizione';
 import { progressioneCircuito, ridistribuisciGiri } from '../motore/circuito';
@@ -30,7 +30,7 @@ import { arrotonda, stimaMassimale } from '../motore/carichi';
 import { nuovoCaricoCorrente } from '../motore/correnti';
 import { valutaRicalcolo } from '../motore/ricalcolo';
 import { separaDoppiSalvati } from '../motore/carichiTest';
-import { avvioDimagrimento, cambiaObiettivo as cambiaObiettivoPuro, carichiRecenti, eIbrido, nuovoBloccoIbrido, nuovoBloccoIpertrofia, nuovoBloccoPreservazione, parametriPerObiettivo, serveRientro, serveTest } from '../motore/moduli';
+import { avvioDimagrimento, cambiaObiettivo as cambiaObiettivoPuro, carichiRecenti, eIbrido, nuovoBloccoIbrido, nuovoBloccoIpertrofia, nuovoBloccoPreservazione, parametriPerObiettivo, rigeneraPiano, serveRientro, serveTest } from '../motore/moduli';
 import { ENERGIA_PER_OBIETTIVO } from '../motore/pianificatore';
 import { ESERCIZI_PER_ID } from '../data/esercizi';
 
@@ -225,6 +225,14 @@ export async function aggiornaProfilo(mod: Partial<Pick<Profilo, 'nome' | 'sesso
   await aggiorna({ profilo: { ...p, ...mod } }, ['profilo']);
 }
 
+/** Rimette il piano di Dimagrimento dal prossimo ciclo, se una versione precedente lo aveva rigenerato come Massa. */
+export async function ripristinaPianoDimagrimento(): Promise<void> {
+  const p = stato.value.profilo;
+  const b = stato.value.blocco;
+  if (!p || !b) return;
+  await aggiorna({ blocco: rigeneraPiano(b, p.parametri, p) }, ['blocco']);
+}
+
 /** Cambio di N/T/priorità/esclusi: si applica al confine di ciclo (SPEC §4.7). */
 export async function cambiaParametri(nuovi: ParametriGeneratore): Promise<void> {
   const p = stato.value.profilo;
@@ -235,7 +243,7 @@ export async function cambiaParametri(nuovi: ParametriGeneratore): Promise<void>
     await aggiorna({ profilo: profiloNuovo }, ['profilo']);
     return;
   }
-  const bloccoNuovo = rigeneraSeduteFuture(b, nuovi, profiloNuovo);
+  const bloccoNuovo = rigeneraPiano(b, nuovi, profiloNuovo);
   await aggiorna({ profilo: profiloNuovo, blocco: bloccoNuovo }, ['profilo', 'blocco']);
 }
 
@@ -304,11 +312,11 @@ export async function promuoviFondamentale(esercizio_id: string, promosso: boole
     await aggiorna({ profilo: profiloNuovo }, ['profilo']);
     return;
   }
-  const bloccoNuovo = rigeneraSeduteFuture(b, b.parametri, profiloNuovo);
-  // Un test fatto con l'altro modo non vale più: va rifatto.
+  const bloccoNuovo = rigeneraPiano(b, b.parametri, profiloNuovo);
+  // Un test fatto con l'altro modo non vale più: va rifatto. Nel Dimagrimento resta per il ciclo in corso: lo rifà il test breve.
   const test = { ...bloccoNuovo.test };
   const t = test[esercizio_id];
-  if (t && t.modo !== (promosso ? 'stima' : 'serie_unica')) delete test[esercizio_id];
+  if (b.modulo !== 'preservazione' && t && t.modo !== (promosso ? 'stima' : 'serie_unica')) delete test[esercizio_id];
   await aggiorna({ profilo: profiloNuovo, blocco: { ...bloccoNuovo, test } }, ['profilo', 'blocco']);
 }
 
