@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { CaricoModo, Classe, Esercizio, Gruppo, Intensita, Obiettivo, ParametriGeneratore, Ruolo, TestMode } from '../../tipi';
 import { CARICO_MODO, ESERCIZI, NOMI_GRUPPI, NOMI_RUOLI, ROTAZIONE_GUIDA, esercizio as trovaEsercizio } from '../../data/esercizi';
 import { RECUPERI_DEFAULT } from '../../data/tabelle';
-import { eserciziDaTestare, generaSettimana, primoCicloModificabile } from '../../motore/generatore';
+import { bloccoRiferimento, eserciziDaTestare, generaSettimana, primoCicloModificabile } from '../../motore/generatore';
 import { chiaveCarico, modoTest, ripetizioniTest } from '../../motore/prescrizione';
 import { esportaJSON, importaJSON } from '../../store/db';
 import {
@@ -65,7 +65,7 @@ function Programma() {
   const [esito, setEsito] = useState<string | null>(null);
   const cambiato = JSON.stringify(par) !== JSON.stringify(p.parametri);
   const dimagrimento = b?.modulo === 'preservazione' && b.stato !== 'completato';
-  const anteprima = generaSettimana(par, p, dimagrimento ? bloccoSorgente(par, Boolean(b.tappe?.some((t) => t.modulo === 'rientro')), b.numero) : b?.numero ?? 1);
+  const anteprima = generaSettimana(par, p, dimagrimento ? bloccoSorgente(par, Boolean(b.tappe?.some((t) => t.modulo === 'rientro')), b.numero) : b && b.stato !== 'completato' ? bloccoRiferimento(b) : b?.numero ?? 1);
   const daCiclo = b ? primoCicloModificabile(b) : 1;
   const applica = async () => {
     await cambiaParametri(par);

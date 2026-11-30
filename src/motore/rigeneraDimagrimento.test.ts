@@ -6,7 +6,7 @@ vi.mock('../store/db', async (orig) => ({ ...(await orig<typeof import('../store
 import { RECUPERI_DEFAULT } from '../data/tabelle';
 import { STATO_VUOTO } from '../store/db';
 import { cambiaParametri, promuoviFondamentale, stato } from '../store/stato';
-import { rigeneraSeduteFuture } from './generatore';
+import { nuovoBlocco } from './generatore';
 import { avvioDimagrimento, nuovoBloccoPreservazione, pianoRovinato, rigeneraPiano, rigeneraPreservazione } from './moduli';
 import { chiaveCarico, modoTest, prescrizione, ripetizioniTest } from './prescrizione';
 import type { Blocco, CaricoProfilo, ParametriGeneratore, Profilo } from '../tipi';
@@ -125,7 +125,9 @@ describe('Rigenerazione del piano in Dimagrimento', () => {
     for (const fatti of [1, 3, 6]) {
       const b = blocco(fatti);
       expect(pianoRovinato(b)).toBe(false);
-      const rotto = rigeneraSeduteFuture(b, { ...par, T: 75 }, profilo);
+      // Com'era prima: dal confine di ciclo le sedute di un blocco di Massa, senza modulo.
+      const massa = nuovoBlocco({ ...par, T: 75 }, profilo, 1).sedute.filter((x) => x.ciclo > fatti).map((x) => ({ ...x, id: `${b.id}-${x.numero}` }));
+      const rotto: Blocco = { ...b, sedute: [...b.sedute.filter((x) => x.ciclo <= fatti), ...massa] };
       expect(pianoRovinato(rotto)).toBe(true);
       const r = rigeneraPiano(rotto, par, profilo);
       expect(pianoRovinato(r)).toBe(false);

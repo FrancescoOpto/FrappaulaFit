@@ -539,20 +539,41 @@ export function primoCicloModificabile(blocco: Blocco): number {
 }
 
 /**
+ * Blocco di riferimento dei dati di un blocco intero: il contatore (`numero`) sale sempre, i dati alternano 1 → 2 → 1
+ * (§4.3). Si legge da una seduta qualsiasi, così vale anche se una rigenerazione passata ha perso quello delle altre.
+ */
+export function bloccoRiferimento(blocco: Pick<Blocco, 'numero' | 'sedute'>): number {
+  return blocco.sedute.find((s) => s.bloccoRif !== undefined)?.bloccoRif ?? blocco.numero;
+}
+
+/** Cicli di un blocco salvato, letti dalle sedute (non ricostruiti: un piano può non avere il test). */
+function cicliSalvati(blocco: Blocco): { fase: Fase; ciclo: number; cicloFase: number }[] {
+  const out = new Map<number, { fase: Fase; ciclo: number; cicloFase: number }>();
+  for (const s of blocco.sedute) if (!out.has(s.ciclo)) out.set(s.ciclo, { fase: s.fase, ciclo: s.ciclo, cicloFase: s.cicloFase });
+  return [...out.values()].sort((a, b) => a.ciclo - b.ciclo);
+}
+
+/**
  * Rigenera le sedute future con nuovi parametri, dal confine di ciclo (SPEC §4.7).
- * Fase, ciclo, test e carichi restano; cambia solo la lista di sedute non ancora iniziate.
+ * Fase, ciclo, modulo, blocco di riferimento, test e carichi restano; cambia solo la lista di sedute non ancora iniziate.
  */
 export function rigeneraSeduteFuture(blocco: Blocco, nuovi: ParametriGeneratore, profilo: ProfiloGen): Blocco {
   const daCiclo = primoCicloModificabile(blocco);
+  // Modulo e segno "ponte" restano quelli del ciclo.
+  const delCiclo = (ciclo: number): Partial<Seduta> => {
+    const x = blocco.sedute.find((s) => s.ciclo === ciclo);
+    return { ...(x?.modulo ? { modulo: x.modulo } : {}), ...(x?.cicloTipo === 'ponte' ? { cicloTipo: 'ponte' as const } : {}) };
+  };
   if (blocco.composizione) {
     // Piano su misura: si rigenera tutto dalla composizione e si tengono le sedute dei cicli già toccati.
     const tutte = generaSeduteComposte(nuovi, profilo, blocco.composizione, blocco.id).sedute;
     const conservate = blocco.sedute.filter((s) => s.ciclo < daCiclo);
-    const nuove = tutte.filter((s) => s.ciclo >= daCiclo).map((s, i) => ({ ...s, numero: conservate.length + i + 1, id: `${blocco.id}-${conservate.length + i + 1}`, modulo: blocco.sedute.find((x) => x.ciclo === s.ciclo)?.modulo ?? s.modulo }));
+    const nuove = tutte.filter((s) => s.ciclo >= daCiclo).map((s, i) => ({ ...s, numero: conservate.length + i + 1, id: `${blocco.id}-${conservate.length + i + 1}`, ...delCiclo(s.ciclo) }));
     return { ...blocco, sedute: [...conservate, ...nuove], parametri: { ...nuovi }, parametriInAttesa: undefined };
   }
-  const settimana = generaSettimana(nuovi, profilo, blocco.numero);
-  const cicli = cicliDelBlocco(nuovi.bloccoBreve).filter((c) => c.ciclo >= daCiclo);
+  const riferimento = bloccoRiferimento(blocco);
+  const settimana = generaSettimana(nuovi, profilo, riferimento);
+  const cicli = (nuovi.bloccoBreve === blocco.parametri.bloccoBreve ? cicliSalvati(blocco) : cicliDelBlocco(nuovi.bloccoBreve)).filter((c) => c.ciclo >= daCiclo);
   const conservate = blocco.sedute.filter((s) => s.ciclo < daCiclo);
   let numero = conservate.length;
   const contaFase: Partial<Record<Fase, number>> = {};
@@ -576,6 +597,8 @@ export function rigeneraSeduteFuture(blocco: Blocco, nuovi: ParametriGeneratore,
         etichetta: `${s.nome} · ${s.etichetta}`,
         stato: 'futura',
         esercizi: eserciziPerFase(s, settimana.contenitore.sessioni[g], c.fase, parametri, profiloSost),
+        ...(riferimento !== blocco.numero ? { bloccoRif: riferimento } : {}),
+        ...delCiclo(c.ciclo),
       });
     }
   }
