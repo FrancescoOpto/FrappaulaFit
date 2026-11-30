@@ -30,7 +30,7 @@ import { arrotonda, stimaMassimale } from '../motore/carichi';
 import { nuovoCaricoCorrente } from '../motore/correnti';
 import { valutaRicalcolo } from '../motore/ricalcolo';
 import { separaDoppiSalvati } from '../motore/carichiTest';
-import { avvioDimagrimento, cambiaObiettivo as cambiaObiettivoPuro, carichiRecenti, eIbrido, nuovoBloccoIbrido, nuovoBloccoIpertrofia, nuovoBloccoPreservazione, parametriPerObiettivo, rigeneraPiano, serveRientro, serveTest } from '../motore/moduli';
+import { cambiaObiettivo as cambiaObiettivoPuro, carichiRecenti, eIbrido, nuovoBloccoIbrido, nuovoBloccoIpertrofia, nuovoBloccoPreservazione, parametriPerObiettivo, pianoDaObiettivo, rigeneraPiano, serveRientro, serveTest, testPerCambio, type TestCambio } from '../motore/moduli';
 import { ENERGIA_PER_OBIETTIVO } from '../motore/pianificatore';
 import { ESERCIZI_PER_ID } from '../data/esercizi';
 
@@ -171,7 +171,7 @@ export async function aggiornaObiettivoAttivo(mod: Partial<ObiettivoAttivo>): Pr
  * Cambio di obiettivo (SPEC_PIANIFICATORE §6): al confine di ciclo (default) o subito. Senza blocco attivo
  * apre direttamente il blocco del nuovo modulo; il test si fa solo se mancano i carichi nel profilo.
  */
-export async function cambiaObiettivo(ob: ObiettivoAttivo, quando: 'confine' | 'subito' = 'confine'): Promise<string> {
+export async function cambiaObiettivo(ob: ObiettivoAttivo, quando: 'confine' | 'subito' = 'confine', test: TestCambio = testPerCambio(stato.value.blocco, stato.value.profilo?.carichi)): Promise<string> {
   const p = stato.value.profilo;
   const b = stato.value.blocco;
   if (!p) return '';
@@ -179,9 +179,14 @@ export async function cambiaObiettivo(ob: ObiettivoAttivo, quando: 'confine' | '
   if (!b || b.stato === 'completato') {
     const numero = (b?.numero ?? 0) + 1;
     const passati = b ? [...stato.value.blocchiPassati, b] : stato.value.blocchiPassati;
-    const dimagrimento = ob.tipo === 'definizione' && !eIbrido(profiloNuovo.parametri);
-    const tentativo = dimagrimento ? avvioDimagrimento(profiloNuovo.parametri, profiloNuovo, ob, numero, false) : bloccoPerObiettivo(profiloNuovo, numero, false, false);
-    const nuovo = !dimagrimento && serveTest(tentativo, p.carichi) && !carichiRecenti(p.carichi) ? bloccoPerObiettivo(profiloNuovo, numero, true) : tentativo;
+    let nuovo: Blocco;
+    if (eIbrido(profiloNuovo.parametri)) {
+      const tentativo = bloccoPerObiettivo(profiloNuovo, numero, false, false);
+      nuovo = serveTest(tentativo, p.carichi) && !carichiRecenti(p.carichi) ? bloccoPerObiettivo(profiloNuovo, numero, true) : tentativo;
+    } else {
+      // Dal Dimagrimento a un altro modulo il primo ciclo è un ciclo ponte (SPEC_PIANIFICATORE §7.4).
+      nuovo = pianoDaObiettivo(profiloNuovo.parametri, profiloNuovo, ob, numero, b?.modulo === 'preservazione' && ob.tipo !== 'definizione', test);
+    }
     await aggiorna({ profilo: profiloNuovo, blocco: nuovo, blocchiPassati: passati }, ['profilo', 'blocco', 'blocchiPassati']);
     return 'Nuovo obiettivo avviato.';
   }
@@ -196,7 +201,7 @@ export async function cambiaObiettivo(ob: ObiettivoAttivo, quando: 'confine' | '
     await aggiorna({ profilo: { ...p, obiettivoInAttesa: ob } }, ['profilo']);
     return 'Il nuovo obiettivo parte alla fine del ciclo in corso.';
   }
-  const esito = cambiaObiettivoPuro(b, profiloNuovo, ob, quando === 'subito');
+  const esito = cambiaObiettivoPuro(b, profiloNuovo, ob, quando === 'subito', test);
   await aggiorna({ profilo: profiloNuovo, blocco: esito.nuovo, blocchiPassati: [...stato.value.blocchiPassati, esito.chiuso] }, ['profilo', 'blocco', 'blocchiPassati']);
   return esito.perche;
 }

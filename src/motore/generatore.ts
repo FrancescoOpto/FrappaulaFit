@@ -567,8 +567,10 @@ export function rigeneraSeduteFuture(blocco: Blocco, nuovi: ParametriGeneratore,
   if (blocco.composizione) {
     // Piano su misura: si rigenera tutto dalla composizione e si tengono le sedute dei cicli già toccati.
     const tutte = generaSeduteComposte(nuovi, profilo, blocco.composizione, blocco.id).sedute;
-    const conservate = blocco.sedute.filter((s) => s.ciclo < daCiclo);
-    const nuove = tutte.filter((s) => s.ciclo >= daCiclo).map((s, i) => ({ ...s, numero: conservate.length + i + 1, id: `${blocco.id}-${conservate.length + i + 1}`, ...delCiclo(s.ciclo) }));
+    // Il test breve iniziale (30/11) non si rigenera: coprirebbe di nuovo tutti gli esercizi.
+    const da = Math.max(daCiclo, blocco.sedute.some((s) => s.testBreve && s.ciclo === 1) ? 2 : 1);
+    const conservate = blocco.sedute.filter((s) => s.ciclo < da);
+    const nuove = tutte.filter((s) => s.ciclo >= da).map((s, i) => ({ ...s, numero: conservate.length + i + 1, id: `${blocco.id}-${conservate.length + i + 1}`, ...delCiclo(s.ciclo) }));
     return { ...blocco, sedute: [...conservate, ...nuove], parametri: { ...nuovi }, parametriInAttesa: undefined };
   }
   const riferimento = bloccoRiferimento(blocco);
@@ -608,9 +610,10 @@ export function rigeneraSeduteFuture(blocco: Blocco, nuovi: ParametriGeneratore,
 /** Esercizi distinti che compaiono nel blocco (per la settimana di test), con lo slot di prima comparsa. */
 export function eserciziDaTestare(blocco: Blocco): EsercizioSeduta[] {
   const visti = new Map<string, EsercizioSeduta>();
+  // Il test breve iniziale copre solo gli esercizi senza carico: l'elenco completo viene anche dalle sedute di lavoro.
+  const soloTest = blocco.sedute.some((x) => x.fase === 'test' && !x.testBreve) && !blocco.sedute.some((x) => x.testBreve && x.ciclo === 1);
   for (const s of blocco.sedute) {
-    // Il test breve copre solo gli esercizi senza carico: l'elenco completo viene anche dalle sedute di lavoro.
-    if (s.fase !== 'test' && blocco.sedute.some((x) => x.fase === 'test' && !x.testBreve)) continue;
+    if (s.fase !== 'test' && soloTest) continue;
     for (const e of s.esercizi) {
       const chiave = chiaveCarico(e);
       const prec = visti.get(chiave);

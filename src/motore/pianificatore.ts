@@ -94,7 +94,7 @@ export interface RichiestaPiano {
   bloccoBase?: 1 | 2;
   /** Dimagrimento: prima 3 cicli di Fase 1 del Blocco 1 (regola di avvio, §4.3). */
   rientro?: boolean;
-  /** Dimagrimento: esercizi da testare nel test breve, perché senza carico nel profilo (0 = nessun test). */
+  /** Esercizi da testare nel test breve, perché senza carico nel profilo (0 = nessun test). */
   testBreve?: number;
 }
 
@@ -112,7 +112,7 @@ export function tappeDaComposizione(comp: SegmentoPiano[], obiettivo: Obiettivo,
 
 const NOME_FASE_BREVE: Record<string, string> = { fase1: 'volume (Fase 1)', fase2: 'ripetizioni (Fase 2)', fase3: 'intensità (Fase 3)' };
 
-function percheComposizione(comp: SegmentoPiano[], obiettivo: Obiettivo, conTest: boolean): string {
+function percheComposizione(comp: SegmentoPiano[], obiettivo: Obiettivo, conTest: boolean, breve = 0): string {
   const lavoro = comp.filter((s) => s.fase !== 'test' && s.fase !== 'scarico');
   const fasi = [...new Set(lavoro.map((s) => s.fase))].map((f) => NOME_FASE_BREVE[f]).join(', ');
   const blocchi = [...new Set(comp.map((s) => s.bloccoRif))];
@@ -122,7 +122,7 @@ function percheComposizione(comp: SegmentoPiano[], obiettivo: Obiettivo, conTest
   if (!scarichi) parti.push('Sotto i 6 cicli non c’è scarico: non serve.');
   else if (comp[comp.length - 1].fase === 'scarico') parti.push(scarichi > 1 ? 'Scarico tra le fasi e in chiusura.' : 'Scarico in chiusura.');
   else parti.push(scarichi > 1 ? 'Scarico tra la Fase 2 e la Fase 3 e tra un blocco e l’altro.' : 'Scarico tra la Fase 2 e la Fase 3, come nel blocco di riferimento.');
-  parti.push(conTest ? 'Prima una settimana di test per i carichi.' : 'Nessun nuovo test: si usano i carichi del profilo.');
+  parti.push(breve ? `Prima un test breve (${breve} ${breve === 1 ? 'esercizio' : 'esercizi'} senza carico); gli altri usano i carichi del profilo.` : conTest ? 'Prima una settimana di test per i carichi.' : 'Nessun nuovo test: si usano i carichi del profilo.');
   if (obiettivo === 'mantenimento') parti.push('Senza Fase 3 né tecniche avanzate: a calorie di mantenimento basta per conservare.');
   return parti.join(' ');
 }
@@ -160,7 +160,7 @@ export function proponiPiano(r: RichiestaPiano): OpzionePiano[] {
   }
   if (r.obiettivo === 'mantenimento') {
     const D = Math.max(1, Math.round(r.settimane));
-    const comp = compongoPiano(D, conTest, 'mantenimento', r.bloccoBase ?? 1);
+    const comp = compongoPiano(D, conTest || Boolean(r.testBreve), 'mantenimento', r.bloccoBase ?? 1);
     const c: Partial<Record<Fase, number>> = {};
     for (const s of comp) c[s.fase] = (c[s.fase] ?? 0) + s.cicli;
     return [{
@@ -169,21 +169,21 @@ export function proponiPiano(r: RichiestaPiano): OpzionePiano[] {
       settimane: D,
       blocchi: [{ numero: r.bloccoBase ?? 1, cicli: c }],
       nostraScelta: true,
-      perche: percheComposizione(comp, 'mantenimento', conTest),
+      perche: percheComposizione(comp, 'mantenimento', conTest, conTest ? 0 : r.testBreve),
       tappe: tappeDaComposizione(comp, 'mantenimento', energia),
       composizione: comp,
     }];
   }
   // Massa: piano su misura per durata (§6b).
   const D = Math.max(1, Math.round(r.settimane));
-  const comp = compongoPiano(D, conTest, 'massa', 1);
+  const comp = compongoPiano(D, conTest || Boolean(r.testBreve), 'massa', 1);
   return [{
     id: 'massa',
     titolo: `Massa · ${D} ${D === 1 ? 'ciclo' : 'cicli'}`,
     settimane: D,
     blocchi: [],
     nostraScelta: false,
-    perche: percheComposizione(comp, 'massa', conTest),
+    perche: percheComposizione(comp, 'massa', conTest, conTest ? 0 : r.testBreve),
     tappe: tappeDaComposizione(comp, 'massa', energia),
     composizione: comp,
   }];

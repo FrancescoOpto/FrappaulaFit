@@ -192,8 +192,11 @@ describe('blocco Preservazione e cambio obiettivo (§6, §7, §12.8)', () => {
     for (const s of pres.sedute) if (s.ciclo <= 4) s.stato = 'completata';
     const esito = cambiaObiettivo(pres, { ...profilo, carichi, parametri: par }, { tipo: 'massa', dal: oggi, settimane: 17, energia: 'surplus' });
     expect(esito.nuovo.modulo).toBe('ipertrofia');
-    expect(esito.nuovo.sedute.some((s) => s.fase === 'test')).toBe(false);
-    expect(esito.nuovo.sedute[0].cicloTipo).toBe('ponte');
+    // 30/11: dal Dimagrimento si testano solo gli esercizi senza carico, poi il ciclo ponte.
+    const prova = esito.nuovo.sedute.filter((s) => s.fase === 'test' && s.ciclo === 1);
+    expect(prova.every((s) => s.testBreve)).toBe(true);
+    expect(prova.flatMap((s) => s.esercizi).some((e) => carichi[e.esercizio_id])).toBe(false);
+    expect(esito.nuovo.sedute.find((s) => s.fase !== 'test')!.cicloTipo).toBe('ponte');
     expect(esito.nuovo.sedute[0].numero).toBe(1);
     const vecchi: Record<string, CaricoProfilo> = Object.fromEntries(Object.entries(carichi).map(([k, v]) => [k, { ...v, data: '2025-01-01' }]));
     expect(carichiRecenti(vecchi)).toBe(false);

@@ -146,8 +146,8 @@ export function Home() {
       ) : (
         <div class="carta">
           <h2>Tutto fatto</h2>
-          <p class="muto">Hai completato il programma. Prima del prossimo blocco si rifà la settimana di test: la trovi in Impostazioni → Blocco.</p>
-          <button class="bottone primario pieno" onClick={() => vai('/impostazioni/blocco')}>Avvia il blocco {b.numero + 1}</button>
+          <p class="muto">{preservazione && !ibrido ? 'Hai completato il Dimagrimento. Scegli come continuare: Massa, Mantenimento o un altro Dimagrimento, con i carichi che hai già.' : 'Hai completato il programma. Prima del prossimo blocco si rifà la settimana di test: la trovi in Impostazioni → Blocco.'}</p>
+          <button class="bottone primario pieno" onClick={() => vai('/impostazioni/blocco')}>{preservazione && !ibrido ? 'Scegli il nuovo obiettivo' : `Avvia il blocco ${b.numero + 1}`}</button>
         </div>
       )}
 

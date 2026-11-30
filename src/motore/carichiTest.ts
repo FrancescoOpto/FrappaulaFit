@@ -62,13 +62,14 @@ export function testDegliUsati(test: Seduta[], lavoro: Seduta[]): Seduta[] {
   return out;
 }
 
-export const MAX_TEST_BREVE = 9;
+export const MAX_TEST_BREVE = 10;
 
-/** Sedute del test breve: i soli esercizi senza carico, al massimo 9 per seduta. */
+/** Sedute del test breve: i soli esercizi senza carico, al massimo 10 per seduta, divisi in parti uguali. */
 export function testBreve(mancanti: EsercizioSeduta[], modello: Seduta): Seduta[] {
   const out: Seduta[] = [];
-  for (let i = 0; i < mancanti.length; i += MAX_TEST_BREVE) {
-    const esercizi = mancanti.slice(i, i + MAX_TEST_BREVE).map((e, k) => ({ ...e, slot: k }));
+  const perSeduta = Math.ceil(mancanti.length / Math.max(1, Math.ceil(mancanti.length / MAX_TEST_BREVE)));
+  for (let i = 0; i < mancanti.length; i += perSeduta) {
+    const esercizi = mancanti.slice(i, i + perSeduta).map((e, k) => ({ ...e, slot: k }));
     out.push({ ...modello, giorno: out.length + 1, nome: mancanti.length > MAX_TEST_BREVE ? `Test breve ${out.length + 1}` : 'Test breve', etichetta: 'Solo gli esercizi senza carico', esercizi, testBreve: true });
   }
   return out;

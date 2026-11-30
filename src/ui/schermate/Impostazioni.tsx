@@ -34,7 +34,7 @@ import { Energia } from './Energia';
 import { DESCRIZIONE_INTENSITA, DESCRIZIONE_OBIETTIVO_DONNA, NOMI_INTENSITA, NOMI_MODULO, NOMI_OBIETTIVO, NOMI_OBIETTIVO_DONNA, OBIETTIVI_DONNA, nomeObiettivo } from './Setup';
 import { ENERGIA_PER_OBIETTIVO, MESI_DURATA, cicliPerObiettivo, mesiDaCicli, percheIbrido, proponiPiano } from '../../motore/pianificatore';
 import { NOMI_FASI } from '../../data/tabelle';
-import { avvioDimagrimento, bloccoSorgente, eIbrido, pianoRovinato, serveRientro } from '../../motore/moduli';
+import { bloccoSorgente, eIbrido, pianoDaObiettivo, pianoRovinato, serveRientro, testPerCambio, type TestCambio } from '../../motore/moduli';
 import { descriviComposizione } from '../../motore/composizione';
 import type { ObiettivoAttivo } from '../../tipi';
 import { avviaTimer, chiediPermessoNotifiche, sbloccaAudio } from '../timer';
@@ -120,7 +120,10 @@ function Programma() {
   );
 }
 
-function CambioObiettivo() {
+/**
+ * Cambio di obiettivo. Con `fine` (fine o chiusura del Dimagrimento) l'obiettivo si sceglie da zero e il piano parte subito.
+ */
+function CambioObiettivo({ fine = false, onAvviato }: { fine?: boolean; onAvviato?: () => void }) {
   const p = profilo.value!;
   const b = blocco.value;
   const attuale = p.obiettivoAttivo;
@@ -131,33 +134,43 @@ function CambioObiettivo() {
   const [kgTarget, setKgTarget] = useState(attuale?.kgTarget ? String(attuale.kgTarget) : '');
   const [resistenza, setResistenza] = useState(attuale?.resistenza ?? false);
   const [macchine, setMacchine] = useState(attuale?.preferisciMacchine ?? false);
-  const [regolare, setRegolare] = useState(attuale?.regolare ?? true);
+  const [regolare, setRegolare] = useState(fine || (attuale?.regolare ?? true));
+  const [scelto, setScelto] = useState(!fine);
+  const [testCompleto, setTestCompleto] = useState(testPerCambio(b, p.carichi) === 'auto');
   // Regola di avvio del Dimagrimento (§4.3): allenamento regolare da almeno 1 mese e massimali salvati, altrimenti rientro.
   const rientro = tipo === 'definizione' && !ibrido && serveRientro({ regolare }, p.carichi);
   const [esito, setEsito] = useState<string | null>(null);
   const [confermaSubito, setConfermaSubito] = useState(false);
-  const scegli = (o: Obiettivo) => setTipo(o);
+  const scegli = (o: Obiettivo) => { setTipo(o); setScelto(true); };
   // L'energia discende dall'obiettivo (v2 §1): non si chiede.
   const energia = ENERGIA_PER_OBIETTIVO[tipo];
-  // Test breve (§4.3, 30/11): gli esercizi del nuovo piano che non hanno ancora un carico.
   const conCarichi = Object.keys(p.carichi ?? {}).length > 0;
-  const daTestare = tipo === 'definizione' && !ibrido && conCarichi ? avvioDimagrimento(p.parametri, p, { tipo, dal: '', settimane: Math.max(1, settimane), energia: ENERGIA_PER_OBIETTIVO[tipo], resistenza, preferisciMacchine: macchine, regolare }, 1, true).sedute.filter((s) => s.testBreve).reduce((a, s) => a + s.esercizi.length, 0) : 0;
-  const piano = proponiPiano({ obiettivo: ibrido ? 'mantenimento' : tipo, settimane, N: p.parametri.N, carichiRecenti: conCarichi, testBreve: daTestare, bloccoBase: ibrido ? 1 : p.parametri.bloccoBase, rientro });
-  const nuovo = (): ObiettivoAttivo => ({ tipo, dal: new Date().toISOString(), settimane: Math.max(1, settimane), mesi, energia, kgTarget: parseFloat(kgTarget.replace(',', '.')) || undefined, resistenza: tipo === 'definizione' ? resistenza : undefined, preferisciMacchine: tipo === 'definizione' ? macchine : undefined, regolare: tipo === 'definizione' && !ibrido ? regolare : undefined, kcalTarget: attuale?.kcalTarget });
+  const testCambio: TestCambio = fine ? (testCompleto ? 'completo' : 'breve') : testPerCambio(b, p.carichi);
+  // Test breve (§4.3, 30/11): gli esercizi del nuovo piano che non hanno ancora un carico.
+  const vero = !ibrido ? pianoDaObiettivo(p.parametri, p, { tipo, dal: '', settimane: Math.max(1, settimane), energia: ENERGIA_PER_OBIETTIVO[tipo], resistenza, preferisciMacchine: macchine, regolare }, 1, true, testCambio) : null;
+  const daTestare = vero ? vero.sedute.filter((s) => s.testBreve).reduce((a, s) => a + s.esercizi.length, 0) : 0;
+  const settimanaTest = vero ? vero.sedute.some((s) => s.ciclo === 1 && s.fase === 'test' && !s.testBreve) : !conCarichi;
+  const piano = proponiPiano({ obiettivo: ibrido ? 'mantenimento' : tipo, settimane, N: p.parametri.N, carichiRecenti: !settimanaTest, testBreve: daTestare, bloccoBase: ibrido ? 1 : p.parametri.bloccoBase, rientro });
+  const nuovo = (): ObiettivoAttivo => ({ tipo, dal: new Date().toISOString(), settimane: Math.max(1, settimane), mesi, energia, kgTarget: tipo === 'definizione' ? parseFloat(kgTarget.replace(',', '.')) || undefined : undefined, resistenza: tipo === 'definizione' ? resistenza : undefined, preferisciMacchine: tipo === 'definizione' ? macchine : undefined, regolare: tipo === 'definizione' && !ibrido ? regolare : undefined, kcalTarget: tipo === attuale?.tipo ? attuale?.kcalTarget : undefined });
   const applica = async (quando: 'confine' | 'subito') => {
     const msg = await cambiaObiettivo(nuovo(), quando);
     setEsito(msg);
     setConfermaSubito(false);
   };
+  const avvia = async () => {
+    await cambiaObiettivo(nuovo(), 'subito', testCambio);
+    onAvviato?.();
+  };
   return (
     <div class="colonna" style="gap:12px">
-      {attuale ? <p class="muto">Obiettivo attuale: <b>{nomeObiettivo(attuale.tipo, ibrido)}</b> per {attuale.mesi ?? mesiDaCicli(attuale.settimane)} mesi ({attuale.settimane} settimane){b?.modulo && !ibrido ? ` · modulo ${NOMI_MODULO[b.modulo] ?? b.modulo}` : ''}.</p> : null}
-      {p.obiettivoInAttesa ? <Avviso tipo="info">Cambio in attesa: {nomeObiettivo(p.obiettivoInAttesa.tipo, ibrido)} dal prossimo confine di ciclo.</Avviso> : null}
+      {attuale && !fine ? <p class="muto">Obiettivo attuale: <b>{nomeObiettivo(attuale.tipo, ibrido)}</b> per {attuale.mesi ?? mesiDaCicli(attuale.settimane)} mesi ({attuale.settimane} settimane){b?.modulo && !ibrido ? ` · modulo ${NOMI_MODULO[b.modulo] ?? b.modulo}` : ''}.</p> : null}
+      {p.obiettivoInAttesa && !fine ? <Avviso tipo="info">Cambio in attesa: {nomeObiettivo(p.obiettivoInAttesa.tipo, ibrido)} dal prossimo confine di ciclo.</Avviso> : null}
       {ibrido ? (
         <div class="campo"><label>Obiettivo</label><Scelte valori={OBIETTIVI_DONNA} valore={tipo} onCambia={scegli} etichette={NOMI_OBIETTIVO_DONNA} /><p class="piccolo">{DESCRIZIONE_OBIETTIVO_DONNA[tipo === 'definizione' ? 'definizione' : 'mantenimento']}</p></div>
       ) : (
-        <div class="campo"><label>Obiettivo</label><Scelte valori={['massa', 'mantenimento', 'definizione'] as Obiettivo[]} valore={tipo} onCambia={scegli} etichette={NOMI_OBIETTIVO} /></div>
+        <div class="campo"><label>Obiettivo</label><Scelte valori={['massa', 'mantenimento', 'definizione'] as Obiettivo[]} valore={scelto ? tipo : ('' as Obiettivo)} onCambia={scegli} etichette={NOMI_OBIETTIVO} /></div>
       )}
+      {!scelto ? <p class="piccolo">Scegli come continuare: l'app prepara il piano con i carichi che hai già.</p> : (<>
       <div class="campo"><label>Per quanto tempo?</label><Scelte valori={[...MESI_DURATA]} valore={mesi} onCambia={setMesi} etichette={{ 3: '3 mesi', 6: '6 mesi', 9: '9 mesi', 12: '12 mesi' }} /><p class="piccolo">{mesi} mesi ≈ {cicliPerObiettivo('massa', mesi)} settimane, {cicliPerObiettivo('massa', mesi) * p.parametri.N} sedute.</p></div>
       {tipo === 'definizione' && !ibrido ? (
         <>
@@ -171,6 +184,7 @@ function CambioObiettivo() {
           <label class="riga spazio" style="padding:4px 0"><span>Preferisci le macchine</span><input type="checkbox" checked={macchine} onChange={(e) => setMacchine((e.target as HTMLInputElement).checked)} /></label>
         </>
       ) : null}
+      {fine ? <label class="riga spazio" style="padding:4px 0"><span class="cresce">Rifai la settimana di test completa<br /><span class="piccolo">{testPerCambio(b, p.carichi) === 'auto' ? 'Consigliato: sono passate più di 6 settimane dall\'ultima seduta. ' : ''}Se è spento si usano i carichi che hai già e si testano solo gli esercizi che non ne hanno.</span></span><input type="checkbox" checked={testCompleto} onChange={(e) => setTestCompleto((e.target as HTMLInputElement).checked)} /></label> : null}
       {piano[0] ? (
         <div class="colonna" style="gap:4px">
           {piano[0].composizione ? <p><b>{descriviComposizione(piano[0].composizione)}</b></p> : null}
@@ -178,11 +192,14 @@ function CambioObiettivo() {
           <p class="piccolo">{ibrido && piano[0].composizione ? percheIbrido(piano[0].composizione, tipo) : piano[0].perche}</p>
         </div>
       ) : null}
-      <p class="piccolo">Il cambio parte alla fine del ciclo in corso (meglio allo scarico): le sedute fatte e i carichi del profilo restano; {daTestare ? 'prima si fa un test breve dei soli esercizi senza carico.' : 'il primo ciclo del nuovo modulo è un ciclo ponte, senza rifare i test.'}</p>
+      {fine ? <button class="bottone primario pieno" onClick={() => void avvia()}>Avvia: {NOMI_OBIETTIVO[tipo]}, {mesi} mesi</button> : (<>
+      <p class="piccolo">Il cambio parte alla fine del ciclo in corso (meglio allo scarico): le sedute fatte e i carichi del profilo restano; {daTestare ? 'prima si fa un test breve dei soli esercizi senza carico.' : settimanaTest ? 'si parte dalla settimana di test.' : 'il primo ciclo del nuovo modulo è un ciclo ponte, senza rifare i test.'}</p>
       <div class="griglia2">
         <button class="bottone primario" onClick={() => applica('confine')}>Al prossimo ciclo</button>
         {!confermaSubito ? <button class="bottone" onClick={() => setConfermaSubito(true)}>Subito…</button> : <button class="bottone pericolo" onClick={() => applica('subito')}>Conferma: subito</button>}
       </div>
+      </>)}
+      </>)}
       {esito ? <Avviso tipo="info">{esito}</Avviso> : null}
     </div>
   );
@@ -372,6 +389,8 @@ export function Impostazioni({ sezione }: { sezione?: string }) {
   const [aperta, setAperta] = useState<string | null>(sezione ?? null);
   const [confermaReset, setConfermaReset] = useState(false);
   const [confermaBlocco, setConfermaBlocco] = useState(false);
+  // A fine Dimagrimento si sceglie il nuovo obiettivo: non parte da solo un blocco di Massa (30/11).
+  const fineDimagrimento = b?.modulo === 'preservazione' && !eIbrido(p.parametri);
   const [confermaAzzeraProva, setConfermaAzzeraProva] = useState(false);
   const [msgProva, setMsgProva] = useState<string | null>(null);
   const [msgImport, setMsgImport] = useState<string | null>(null);
@@ -481,6 +500,16 @@ export function Impostazioni({ sezione }: { sezione?: string }) {
 
       <Sezione id="blocco" titolo="Blocco" aperta={aperta === 'blocco'} onToggle={() => toggle('blocco')}>
         {b ? <p class="muto">Blocco {b.numero}: {b.sedute.filter((s) => s.stato === 'completata').length}/{b.sedute.length} sedute, iniziato il {formatoData(b.creato)}. Stato: {b.stato === 'test' ? 'settimana di test' : b.stato === 'in_corso' ? 'in corso' : 'completato'}.</p> : null}
+        {fineDimagrimento ? (
+          b!.stato === 'completato' || confermaBlocco ? (
+            <>
+              {b!.stato !== 'completato' ? <Avviso>Il Dimagrimento non è finito: restano {b!.sedute.filter((s) => s.stato !== 'completata').length} sedute. Avviando il nuovo piano si chiude qui; le sedute fatte e i carichi restano.</Avviso> : null}
+              <h3>Come vuoi continuare?</h3>
+              <CambioObiettivo fine onAvviato={() => { setConfermaBlocco(false); vai('/'); }} />
+              {b!.stato !== 'completato' ? <button class="bottone fantasma" onClick={() => setConfermaBlocco(false)}>Annulla</button> : null}
+            </>
+          ) : <button class="bottone pieno" onClick={() => setConfermaBlocco(true)}>Chiudi il Dimagrimento e scegli come continuare…</button>
+        ) : (<>
         <p class="piccolo">Il blocco successivo riparte da una nuova settimana di test con gli stessi parametri (modificabili prima in “Programma”). Lo storico delle serie resta nei Progressi.</p>
         {!confermaBlocco ? (
           <button class="bottone pieno" onClick={() => setConfermaBlocco(true)}>Chiudi questo blocco e avvia il {(b?.numero ?? 0) + 1}</button>
@@ -490,6 +519,7 @@ export function Impostazioni({ sezione }: { sezione?: string }) {
             <button class="bottone primario" onClick={async () => { await nuovoBloccoSuccessivo(); setConfermaBlocco(false); vai('/'); }}>Conferma</button>
           </div>
         )}
+        </>)}
         {stato.value.blocchiPassati.length ? <p class="piccolo">Blocchi passati: {stato.value.blocchiPassati.map((x) => `B${x.numero} (${x.sedute.filter((s) => s.stato === 'completata').length} sedute)`).join(', ')}</p> : null}
       </Sezione>
 

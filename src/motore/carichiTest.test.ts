@@ -86,7 +86,7 @@ describe('Cambio obiettivo: test breve dei soli esercizi senza carico', () => {
 
   it('dal Blocco 1: testa solo i mancanti (mai i fondamentali), poi tutto ha un carico; primo ciclo ponte; 13 cicli', () => {
     expect(breve.length).toBeGreaterThan(0);
-    expect(breve.every((s) => s.esercizi.length <= 9)).toBe(true);
+    expect(breve.every((s) => s.esercizi.length <= 10)).toBe(true);
     expect(inTest(b).filter((e) => carichi[chiaveCarico(e)])).toEqual([]);
     expect(inTest(b).some((e) => modoTest(e) === 'stima')).toBe(false);
     expect(senzaKg(b, { ...b.test, ...testa(b) })).toEqual([]);

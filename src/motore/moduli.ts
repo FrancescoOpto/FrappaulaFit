@@ -254,18 +254,29 @@ export function avvioDimagrimento(parametri: ParametriGeneratore, profilo: Profi
  * Con `cicli` (durata richiesta, Test incluso) il programma è composto su misura (SPEC_PIANIFICATORE v2 §6b);
  * senza, resta il blocco di riferimento intero (o breve) come prima.
  */
-export function nuovoBloccoIpertrofia(parametri: ParametriGeneratore, profilo: ProfiloModulo, obiettivo: 'massa' | 'mantenimento', conTest: boolean, numero: number, ponte = false, cicli?: number): Blocco {
+export function nuovoBloccoIpertrofia(parametri: ParametriGeneratore, profilo: ProfiloModulo, obiettivo: 'massa' | 'mantenimento', conTest: boolean | 'breve', numero: number, ponte = false, cicli?: number): Blocco {
   const energia = profilo.obiettivoAttivo?.energia ?? ENERGIA_PER_OBIETTIVO[obiettivo];
   if (cicli && cicli > 0) {
-    const comp = compongoPiano(cicli, conTest, obiettivo, obiettivo === 'mantenimento' ? parametri.bloccoBase ?? 1 : 1);
+    const comp = compongoPiano(cicli, Boolean(conTest), obiettivo, obiettivo === 'mantenimento' ? parametri.bloccoBase ?? 1 : 1);
     const b = nuovoBloccoComposto(parametri, profilo, comp, numero);
-    let sedute = b.sedute.map((s) => ({ ...s, modulo: (s.fase === 'test' ? 'test' : s.fase === 'scarico' ? 'scarico' : obiettivo === 'mantenimento' ? 'mantenimento' : 'ipertrofia') as Seduta['modulo'] }));
+    let sedute: Seduta[] = b.sedute.map((s) => ({ ...s, modulo: (s.fase === 'test' ? 'test' : s.fase === 'scarico' ? 'scarico' : obiettivo === 'mantenimento' ? 'mantenimento' : 'ipertrofia') as Seduta['modulo'] }));
     if (ponte) {
       const primo = sedute.find((s) => s.fase !== 'test')?.ciclo;
       sedute = sedute.map((s) => (s.ciclo === primo ? { ...s, cicloTipo: 'ponte' } : s));
     }
+    const test = conTest === true ? {} : testDalProfilo(profilo.carichi);
+    if (conTest === 'breve') {
+      // Test breve (30/11): nel primo ciclo solo gli esercizi del primo blocco che non hanno un carico nel profilo.
+      const primoTest = sedute.filter((s) => s.ciclo === 1);
+      const nuovoTest = sedute.find((s) => s.ciclo > 1 && s.fase === 'test')?.ciclo ?? Infinity;
+      const lavoro = sedute.filter((s) => s.ciclo > 1 && s.ciclo < nuovoTest && s.bloccoRif === comp[0]?.bloccoRif);
+      const mancanti = mancantiDi(testDegliUsati(primoTest, lavoro), (e) => haCarico(e, profilo.carichi ?? {}, profilo.fondamentali_promossi));
+      if (!mancanti.length) return nuovoBloccoIpertrofia(parametri, profilo, obiettivo, false, numero, ponte, cicli);
+      for (const e of mancanti) delete test[chiaveCarico(e)];
+      sedute = [...testBreve(mancanti, primoTest[0]), ...sedute.filter((s) => s.ciclo > 1)].map((s, i) => ({ ...s, numero: i + 1, id: `${b.id}-${i + 1}` }));
+    }
     const tappe: Tappa[] = comp.map((s) => ({ modulo: s.fase === 'test' ? 'test' : s.fase === 'scarico' ? 'scarico' : obiettivo === 'mantenimento' ? 'mantenimento' : 'ipertrofia', obiettivo, cicli: s.cicli, energia, fase: s.fase, bloccoRif: s.bloccoRif }));
-    return { ...b, sedute, stato: sedute[0]?.fase === 'test' ? 'test' : 'in_corso', test: conTest ? {} : testDalProfilo(profilo.carichi), modulo: obiettivo === 'mantenimento' ? 'mantenimento' : 'ipertrofia', tappe };
+    return { ...b, sedute, stato: sedute[0]?.fase === 'test' ? 'test' : 'in_corso', test, modulo: obiettivo === 'mantenimento' ? 'mantenimento' : 'ipertrofia', tappe };
   }
   const par = { ...parametri, bloccoBreve: obiettivo === 'mantenimento' ? true : parametri.bloccoBreve };
   const b = nuovoBlocco(par, profilo, numero);
@@ -308,6 +319,35 @@ export function nuovoBloccoIbrido(parametri: ParametriGeneratore, profilo: Profi
   return { ...b, tappe: b.tappe?.map((t) => ({ ...t, obiettivo, energia })) };
 }
 
+/** Quale test fa il piano del nuovo obiettivo: tutto, solo gli esercizi senza carico, o la regola del modulo. */
+export type TestCambio = 'auto' | 'breve' | 'completo';
+
+/**
+ * Piano del nuovo obiettivo con i carichi del profilo (uomo). `auto`: Dimagrimento con test breve; Massa e Mantenimento
+ * senza test se i carichi sono recenti. `breve`: si testano solo gli esercizi senza carico. `completo`: settimana di test.
+ */
+export function pianoDaObiettivo(parametri: ParametriGeneratore, profilo: ProfiloModulo, obiettivo: ObiettivoAttivo, numero: number, ponte: boolean, test: TestCambio = 'auto'): Blocco {
+  const p: ProfiloModulo = { ...profilo, obiettivoAttivo: obiettivo };
+  const carichi = profilo.carichi ?? {};
+  const tutto = test === 'completo' || !Object.keys(carichi).length;
+  if (obiettivo.tipo === 'definizione') return tutto ? nuovoBloccoPreservazione(parametri, p, obiettivo.settimane, true, numero, false, serveRientro(obiettivo, carichi)) : avvioDimagrimento(parametri, p, obiettivo, numero, ponte);
+  const crea = (conTest: boolean | 'breve', conPonte: boolean) => nuovoBloccoIpertrofia(parametri, p, obiettivo.tipo as 'massa' | 'mantenimento', conTest, numero, conPonte, obiettivo.settimane);
+  if (tutto) return crea(true, false);
+  if (test === 'breve') return crea('breve', ponte);
+  const senza = crea(false, ponte);
+  return serveTest(senza, carichi) && !carichiRecenti(carichi) ? crea(true, false) : senza;
+}
+
+/**
+ * Test di default quando si lascia un blocco: dal Dimagrimento solo gli esercizi senza carico, se i carichi sono in uso
+ * (una seduta completata, o un carico aggiornato, nelle ultime 6 settimane). Dopo uno stop più lungo vale la regola normale.
+ */
+export function testPerCambio(blocco: Pick<Blocco, 'modulo' | 'sedute'> | null | undefined, carichi: Record<string, CaricoProfilo> = {}, adesso = Date.now()): TestCambio {
+  if (blocco?.modulo !== 'preservazione') return 'auto';
+  const inUso = blocco.sedute.some((s) => s.stato === 'completata' && s.data && adesso - new Date(s.data).getTime() <= 42 * 86_400_000);
+  return inUso || carichiRecenti(carichi, 42, adesso) ? 'breve' : 'auto';
+}
+
 export interface EsitoCambio {
   /** Blocco in corso, chiuso al confine di ciclo (le sedute oltre vengono tolte). */
   chiuso: Blocco;
@@ -319,7 +359,7 @@ export interface EsitoCambio {
  * Cambio di obiettivo (SPEC_PIANIFICATORE §6): chiude il blocco al confine di ciclo (o subito, con `subito`)
  * e apre il blocco del nuovo modulo senza test, primo ciclo "ponte". Carichi del profilo e sedute passate intatti.
  */
-export function cambiaObiettivo(blocco: Blocco, profilo: ProfiloModulo, obiettivo: ObiettivoAttivo, subito = false): EsitoCambio {
+export function cambiaObiettivo(blocco: Blocco, profilo: ProfiloModulo, obiettivo: ObiettivoAttivo, subito = false, test: TestCambio = testPerCambio(blocco, profilo.carichi)): EsitoCambio {
   const daCiclo = primoCicloModificabile(blocco);
   const confine = subito ? Math.max(1, daCiclo - 1) : daCiclo - 1;
   const tenute = blocco.sedute.filter((s) => s.ciclo <= confine || s.stato !== 'futura');
@@ -333,12 +373,7 @@ export function cambiaObiettivo(blocco: Blocco, profilo: ProfiloModulo, obiettiv
     // Profilo ibrido (§12b): si cambia obiettivo in corsa senza rifare il test.
     const tentativo = nuovoBloccoIbrido(parametri, profiloConObiettivo, obiettivo.tipo, false, numero, true, obiettivo.settimane);
     nuovo = serveTest(tentativo, carichi) && !carichiRecenti(carichi) ? nuovoBloccoIbrido(parametri, profiloConObiettivo, obiettivo.tipo, true, numero, false, obiettivo.settimane) : tentativo;
-  } else if (obiettivo.tipo === 'definizione') {
-    nuovo = avvioDimagrimento(parametri, profiloConObiettivo, obiettivo, numero, true);
-  } else {
-    const bloccoNuovo = nuovoBloccoIpertrofia(parametri, profiloConObiettivo, obiettivo.tipo, false, numero, true, obiettivo.settimane);
-    nuovo = serveTest(bloccoNuovo, carichi) && !carichiRecenti(carichi) ? nuovoBloccoIpertrofia(parametri, profiloConObiettivo, obiettivo.tipo, true, numero, false, obiettivo.settimane) : bloccoNuovo;
-  }
+  } else nuovo = pianoDaObiettivo(parametri, profiloConObiettivo, obiettivo, numero, true, test);
   return {
     chiuso,
     nuovo,
