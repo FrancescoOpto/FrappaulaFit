@@ -25,7 +25,7 @@ import { Avviso, Badge, Testata, formatoKg } from '../componenti/comuni';
 import { Icona, IconaEsercizio } from '../componenti/IconaEsercizio';
 import { infoCiclo, sforzoPer } from '../etichette';
 import { aggiungiSecondi, attivo, avviaTimer, fermaTimer, formatoMMSS, rimanente, timer } from '../timer';
-import { vai } from '../router';
+import { tornaA, vai } from '../router';
 
 /** Riga rest-pause (Blocco 3): un solo kg, ripetizioni di ogni mini-serie, timer con le pause previste. */
 function RigaRestPause({ sedutaId, slot, x, soloLettura, recupero, etichetta }: { sedutaId: string; slot: number; x: SerieRegistrata; soloLettura: boolean; recupero: number; etichetta: string }) {
@@ -150,7 +150,7 @@ export function Esercizio({ sedutaId, slot }: { sedutaId: string; slot: number }
 
   return (
     <div class="pagina">
-      <Testata sopratitolo={`${s.nome} · ${infoCiclo(b, s).testata}`} accento />
+      <Testata sopratitolo={`${s.nome} · ${infoCiclo(b, s).testata}`} accento onIndietro={() => tornaA(`/seduta/${s.id}`)} />
       <div class="colonna" style="gap:8px">
         <div class="riga" style="gap:10px">
           <IconaEsercizio def={def} />
@@ -254,14 +254,12 @@ export function Esercizio({ sedutaId, slot }: { sedutaId: string; slot: number }
         </a>
       ) : null}
 
+      {/* Precedente e Successivo prendono il posto della scheda: "Indietro" riporta sempre alla seduta (13/12). */}
       <div class="griglia2">
-        <button class="bottone" disabled={!precEs} onClick={() => precEs && vai(`/seduta/${s.id}/es/${precEs.slot}`)}><Icona nome="indietro" dimensione={18} /> Precedente</button>
-        {succEs ? (
-          <button class="bottone" onClick={() => vai(`/seduta/${s.id}/es/${succEs.slot}`)}>Successivo <Icona nome="freccia" dimensione={18} /></button>
-        ) : (
-          <button class="bottone primario" onClick={() => vai(`/seduta/${s.id}`)}>Riepilogo seduta</button>
-        )}
+        <button class="bottone" disabled={!precEs} onClick={() => precEs && vai(`/seduta/${s.id}/es/${precEs.slot}`, true)}><Icona nome="indietro" dimensione={18} /> Precedente</button>
+        <button class="bottone" disabled={!succEs} onClick={() => succEs && vai(`/seduta/${s.id}/es/${succEs.slot}`, true)}>Successivo <Icona nome="freccia" dimensione={18} /></button>
       </div>
+      <button class="bottone primario pieno" onClick={() => tornaA(`/seduta/${s.id}`)}>Tutta la seduta</button>
     </div>
   );
 }

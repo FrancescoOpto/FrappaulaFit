@@ -4,11 +4,11 @@ import type { Ruolo } from '../../tipi';
 import { NOMI_RUOLI } from '../../data/esercizi';
 import { Icona } from './IconaEsercizio';
 
-export function Testata({ sopratitolo, destra, senzaIndietro, accento }: { sopratitolo?: string; destra?: ComponentChildren; senzaIndietro?: boolean; accento?: boolean }) {
+export function Testata({ sopratitolo, destra, senzaIndietro, accento, onIndietro }: { sopratitolo?: string; destra?: ComponentChildren; senzaIndietro?: boolean; accento?: boolean; onIndietro?: () => void }) {
   return (
     <div class="testata">
       {senzaIndietro ? <span /> : (
-        <button class="indietro" onClick={indietro} aria-label="Indietro">
+        <button class="indietro" onClick={onIndietro ?? indietro} aria-label="Indietro">
           <Icona nome="indietro" dimensione={20} />
           Indietro
         </button>

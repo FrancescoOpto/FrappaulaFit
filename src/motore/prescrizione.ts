@@ -200,6 +200,23 @@ export function durataStimata(
   return tot;
 }
 
+/**
+ * Tempo che manca per finire una seduta (13/12): le stesse regole di `durataStimata` applicate alle sole serie da fare
+ * (`serie` = serie rimaste; per le stazioni del circuito, giri rimasti). Il riscaldamento conta solo se non è ancora
+ * stata fatta nessuna serie; si aggiunge il recupero in corso.
+ */
+export function tempoRimanente(
+  esercizi: { ruolo: Ruolo; serie: number; superserie?: string; circuito?: string }[],
+  recuperi: Record<Ruolo, number>,
+  tempiCircuito: TempiCircuito = CIRCUITO.mantenimento,
+  cominciata = false,
+  recuperoInCorso = 0,
+): number {
+  const resto = esercizi.filter((e) => e.serie > 0);
+  if (!resto.length) return 0;
+  return durataStimata(resto, recuperi, tempiCircuito) - (cominciata ? RISCALDAMENTO_S : 0) + Math.max(0, recuperoInCorso);
+}
+
 export function minuti(secondi: number): number {
   return Math.round(secondi / 60);
 }

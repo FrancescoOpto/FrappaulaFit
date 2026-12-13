@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { EsercizioSeduta, Fase, Gruppo, RegistroEsercizio, Seduta as TSeduta, SerieRegistrata } from '../../tipi';
 import { CARICO_MODO, NOMI_GRUPPI, esercizio as trovaEsercizio } from '../../data/esercizi';
 import { alternative } from '../../motore/generatore';
-import { chiaveCarico, durataStimata, minuti, modoTest, prescrizione, rigaDi, serieRip } from '../../motore/prescrizione';
+import { chiaveCarico, durataStimata, minuti, modoTest, prescrizione, rigaDi, serieRip, tempoRimanente } from '../../motore/prescrizione';
 import { percentualeRM, stimaMassimale } from '../../motore/carichi';
 import { CIRCUITO, tempiCircuito } from '../../data/tabelle';
 import {
@@ -296,7 +296,23 @@ function SerieEspanse({ s, es, reg, campi, setCampi, soloLettura, onGiudizio }: 
   );
 }
 
-function RigaEsercizio({ s, es, aperto, onApri, onSostituisci, onGiudizio, campi, setCampi }: { s: TSeduta; es: EsercizioSeduta; aperto: boolean; onApri: () => void; onSostituisci: () => void; onGiudizio: () => void; campi: CampiSerie | null; setCampi: (c: CampiSerie | null) => void }) {
+/** Vista d'insieme (13/12): tutte le serie di un esercizio in una riga, fatte con la spunta, la prossima evidenziata. */
+function SerieCompatte({ reg, inCorso }: { reg: RegistroEsercizio; inCorso: boolean }) {
+  const prossima = inCorso ? reg.serie.find((x) => !x.fatta)?.n : undefined;
+  return (
+    <div class="serie-compatte">
+      {reg.serie.map((x) => (
+        <span class={`chip ${x.fatta ? 'fatta' : x.n === prossima ? 'prossima' : 'da-fare'}`}>
+          {x.fatta ? <Icona nome="spunta" dimensione={12} /> : null}
+          {x.rest_pause ? `${formatoKg(x.kg ?? x.kg_prev)} · rest-pause` : `${x.kg ?? x.kg_prev ? formatoKg(x.kg ?? x.kg_prev) : '—'} × ${x.rip ?? x.rip_prev}`}
+          {x.stripping ? ' −20 %' : ''}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function RigaEsercizio({ s, es, aperto, onApri, onSostituisci, onGiudizio, campi, setCampi, insieme }: { s: TSeduta; es: EsercizioSeduta; aperto: boolean; onApri: () => void; onSostituisci: () => void; onGiudizio: () => void; campi: CampiSerie | null; setCampi: (c: CampiSerie | null) => void; insieme?: boolean }) {
   const p = profilo.value!;
   const def = trovaEsercizio(es.esercizio_id, p.esercizi_personalizzati);
   const pr = prescrizioneDi(es, s);
@@ -329,7 +345,8 @@ function RigaEsercizio({ s, es, aperto, onApri, onSostituisci, onGiudizio, campi
         </div>
         {tutte ? <span class="spunta fatta"><Icona nome="spunta" dimensione={16} /></span> : null}
       </div>
-      {aperto && inCorso && reg ? (
+      {insieme && reg ? <SerieCompatte reg={reg} inCorso={aperto} /> : null}
+      {!insieme && aperto && inCorso && reg ? (
         <>
           <SerieEspanse s={s} es={es} reg={reg} campi={campi} setCampi={setCampi} soloLettura={false} onGiudizio={tutte ? onGiudizio : undefined} />
           <div class="riga spazio" style="padding:8px 0 10px">
@@ -470,6 +487,7 @@ export function Seduta({ id }: { id: string }) {
   const [congratulazioni, setCongratulazioni] = useState(false);
   const [apertoScelto, setApertoScelto] = useState<number | null>(null);
   const [campi, setCampi] = useState<CampiSerie | null>(null);
+  const [insieme, setInsieme] = useState(false);
   if (!s || !b || !p) return <div class="pagina"><Testata /><p class="muto">Seduta non trovata.</p></div>;
 
   const puoIniziare = avviabile(s);
@@ -502,6 +520,21 @@ export function Seduta({ id }: { id: string }) {
   const regAperto = esAperto ? reg?.esercizi[esAperto.slot] : undefined;
   const serieCorrente = regAperto?.serie.find((x) => !x.fatta);
   const tuttoFatto = s.esercizi.every(esercizioCompleto);
+  // Tempo che manca (13/12): serie ancora da fare con i loro recuperi; per il circuito i giri rimasti.
+  const rimaste = (e: EsercizioSeduta) => {
+    const r = reg?.esercizi[e.slot];
+    if (e.circuito) return Math.max(0, giri - (r?.serie.filter((x) => x.fatta && x.n <= giri).length ?? 0));
+    return r ? r.serie.filter((x) => !x.fatta && !x.stripping).length : serieClassica(e);
+  };
+  const recuperoOra = attivo.value ? rimanente.value : 0;
+  const mancano = s.stato === 'in_corso' && s.fase !== 'test' ? tempoRimanente(s.esercizi.map((e) => ({ ruolo: e.ruolo, serie: rimaste(e), superserie: e.superserie, circuito: e.circuito })), impostazioni.value.recuperi, tempiCircuito(b.parametri.obiettivoIbrido), serieFatte > 0, recuperoOra) : 0;
+  const fineAlle = new Date(Date.now() + mancano * 1000).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  /** Dalla vista d'insieme: apre l'esercizio toccato nella seduta guidata. */
+  const apriDaInsieme = (slot: number) => {
+    setInsieme(false);
+    setApertoScelto(slot);
+    requestAnimationFrame(() => document.getElementById(`es-${slot}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
 
   const completa = async () => {
     await completaSeduta(s.id);
@@ -582,6 +615,12 @@ export function Seduta({ id }: { id: string }) {
           <>
             <div class="riga" style="gap:8px;align-items:baseline"><b>{serieFatte} / {serieTotali}</b><span class="muto">serie</span></div>
             <div class="progresso sottile"><div style={`width:${serieTotali ? (serieFatte / serieTotali) * 100 : 0}%`} /></div>
+            {s.stato === 'in_corso' && mancano > 0 ? <p class="piccolo tempo-rimasto">Mancano circa <b>{Math.max(1, minuti(mancano))} min</b> · fine verso le <b>{fineAlle}</b></p> : null}
+            {s.stato === 'in_corso' ? (
+              <button type="button" class="bottone piccolo fantasma" style="align-self:flex-start" onClick={() => setInsieme(!insieme)}>
+                <Icona nome={insieme ? 'su' : 'giu'} dimensione={16} /> {insieme ? 'Torna alla seduta guidata' : "Vista d'insieme: tutte le serie"}
+              </button>
+            ) : null}
           </>
         )}
       </div>
@@ -611,7 +650,9 @@ export function Seduta({ id }: { id: string }) {
             s.fase === 'test' ? (
               <RigaTest key={e.slot + e.esercizio_id} s={s} es={e} />
             ) : (
-              <RigaEsercizio key={e.slot + e.esercizio_id} s={s} es={e} aperto={apertoSlot === e.slot} onApri={() => setApertoScelto(apertoSlot === e.slot ? -1 : e.slot)} onSostituisci={() => setSost(e)} onGiudizio={avanti} campi={campi} setCampi={setCampi} />
+              <div id={`es-${e.slot}`} key={e.slot + e.esercizio_id}>
+                <RigaEsercizio s={s} es={e} aperto={apertoSlot === e.slot} onApri={() => (insieme ? apriDaInsieme(e.slot) : setApertoScelto(apertoSlot === e.slot ? -1 : e.slot))} onSostituisci={() => setSost(e)} onGiudizio={avanti} campi={campi} setCampi={setCampi} insieme={insieme} />
+              </div>
             ),
           )}
         </div>

@@ -1381,3 +1381,32 @@ input[type='radio'] {
   color: var(--testo2);
   line-height: 1.35;
 }
+
+/* Vista d'insieme della seduta (13/12): tutte le serie di ogni esercizio in una riga. */
+.serie-compatte {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 12px 48px;
+}
+.serie-compatte .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+.serie-compatte .chip.fatta {
+  color: var(--testo);
+}
+.serie-compatte .chip.prossima {
+  border-color: var(--accento);
+  color: var(--accento);
+  font-weight: 600;
+}
+.serie-compatte .chip.da-fare {
+  opacity: 0.75;
+}
+.tempo-rimasto {
+  margin: 2px 0 0;
+}
