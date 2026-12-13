@@ -304,6 +304,8 @@ export interface Impostazioni {
   suoni: boolean;
   vibrazione: boolean;
   notifiche: boolean;
+  /** Durante il recupero tiene viva la pagina con un segnale audio non udibile, perché l'avviso arrivi anche con l'app in secondo piano. Default attivo. */
+  suono_sfondo?: boolean;
   stripping: boolean;
   /** Modalità prova (SPEC_PIANIFICATORE §11b): qualsiasi seduta si può avviare fuori ordine. Attiva di default nel collaudo. */
   modalita_prova?: boolean;

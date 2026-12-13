@@ -462,7 +462,8 @@ export function Impostazioni({ sezione }: { sezione?: string }) {
         <label class="riga spazio" style="padding:6px 0"><span>Suono a fine recupero</span><input type="checkbox" checked={imp.suoni} onChange={(e) => void aggiornaImpostazioni({ suoni: (e.target as HTMLInputElement).checked })} /></label>
         <label class="riga spazio" style="padding:6px 0"><span>Vibrazione</span><input type="checkbox" checked={imp.vibrazione} onChange={(e) => void aggiornaImpostazioni({ vibrazione: (e.target as HTMLInputElement).checked })} /></label>
         <label class="riga spazio" style="padding:6px 0"><span>Notifica di sistema</span><input type="checkbox" checked={imp.notifiche} onChange={(e) => void notifiche((e.target as HTMLInputElement).checked)} /></label>
-        <p class="piccolo">Su iPhone le notifiche funzionano solo con l'app installata in Home (Condividi → Aggiungi a Home) e iOS 16.4 o superiore. Il timer in sé funziona sempre finché l'app è aperta.</p>
+        <label class="riga spazio" style="padding:6px 0"><span class="cresce">Avviso anche fuori dall'app<br /><span class="piccolo">Durante il recupero l'app tiene acceso l'audio con un segnale che non si sente, così il telefono non la sospende: i bip (e la notifica, se attiva) arrivano anche se passi a un'altra app o spegni lo schermo. Consuma un po' di batteria in più solo durante i recuperi.</span></span><input type="checkbox" checked={imp.suono_sfondo !== false} onChange={(e) => void aggiornaImpostazioni({ suono_sfondo: (e.target as HTMLInputElement).checked })} /></label>
+        <p class="piccolo">I bip usano il volume multimediale del telefono (quello della musica), non quello della suoneria. Su iPhone le notifiche funzionano solo con l'app installata in Home (Condividi → Aggiungi a Home) e iOS 16.4 o superiore.</p>
         <button class="bottone pieno" onClick={() => { sbloccaAudio(); avviaTimer(5, 'Prova timer'); }}>Prova: timer di 5 secondi</button>
       </Sezione>
 

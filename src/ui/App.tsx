@@ -47,8 +47,8 @@ export function App() {
   const imp = impostazioni.value;
   const sesso = profilo.value?.sesso;
   useEffect(() => {
-    configuraTimer({ suoni: imp.suoni, vibrazione: imp.vibrazione, notifiche: imp.notifiche });
-  }, [imp.suoni, imp.vibrazione, imp.notifiche]);
+    configuraTimer({ suoni: imp.suoni, vibrazione: imp.vibrazione, notifiche: imp.notifiche, sfondo: imp.suono_sfondo !== false });
+  }, [imp.suoni, imp.vibrazione, imp.notifiche, imp.suono_sfondo]);
   // Tema e accento del profilo (§12c); senza profilo (primo avvio) decide la schermata di setup.
   useEffect(() => {
     if (sesso) applicaTema(imp.tema ?? 'scuro', sesso);
