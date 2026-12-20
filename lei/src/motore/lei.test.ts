@@ -126,36 +126,66 @@ describe('carichi', () => {
     expect(prescrivi(sessione('B').voci[2], sed('B', 'fase1', 1), ctx())).toMatchObject({ senzaCarico: true, kg: undefined, max: true });
   });
 
-  it('scarico: prima settimana della fase finita con metà delle serie (minimo 2); Dimagrimento: una serie in meno tranne i pesanti', () => {
+  it('scarico: prima settimana della fase finita con metà delle serie (minimo 2); in Dimagrimento le serie non cambiano', () => {
     const a1 = sessione('C').voci[0];
     expect(rigaDi(a1, { fase: 'scarico', faseRif: 'fase2', riga: 1 })).toMatchObject({ s: 2, r: 6, pct: 0.65 });
     const d = ctx({ obiettivo: 'definizione' });
-    expect(prescrivi(sessione('A').voci[4], sed('A', 'fase1', 1), d).serie).toBe(2);
+    expect(prescrivi(sessione('A').voci[4], sed('A', 'fase1', 1), d).serie).toBe(3);
     // Una serie sola resta una, in Dimagrimento e nello scarico.
     const tuck = { ...sessione('C').voci[6], righe: { fase1: [{ s: 1, r: 12 }], fase2: [], fase3: [] } };
     expect(prescrivi(tuck, sed('C', 'fase1', 1), d).serie).toBe(1);
     expect(rigaDi(tuck, { fase: 'scarico', faseRif: 'fase1', riga: 1 }).s).toBe(1);
     expect(prescrivi(a1, sed('C', 'fase1', 1), d).serie).toBe(3);
-    expect(prescrivi(sessione('A').voci[1], sed('A', 'fase1', 1), d).serie).toBe(2);
+    expect(prescrivi(sessione('A').voci[1], sed('A', 'fase1', 1), d).serie).toBe(3);
   });
 });
 
-describe('seduta: durata, tetto di tempo, circuito PHA', () => {
+describe('seduta: durata, serie, circuito PHA', () => {
   it('classica: A circa 50′ e C circa 50′ in settimana 1', () => {
-    expect(pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica', 75).durataS).toBe(3030);
-    expect(pianoSeduta(sed('C', 'fase1', 1), ctx(), 'classica', 75).durataS).toBe(3030);
+    expect(pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica').durataS).toBe(3030);
+    expect(pianoSeduta(sed('C', 'fase1', 1), ctx(), 'classica').durataS).toBe(3030);
   });
 
-  it('tetto di tempo in classica: la parte alta perde serie (mai sotto 2), le gambe restano intere', () => {
-    const p = pianoSeduta(sed('A', 'fase1', 5), ctx(), 'classica', 50);
-    expect(p.tolte).toBe(2);
-    expect(p.voci.filter((v) => v.voce.parte === 'glutei').map((v) => v.p.serie)).toEqual([5, 3, 3, 3]);
-    expect(p.voci.filter((v) => v.voce.parte === 'alta').map((v) => v.p.serie)).toEqual([2, 2, 2]);
+  it('progressioni: ogni fase fa salire serie, ripetizioni o carico su fondamentale, secondo di gambe e primo della parte alta', () => {
+    const riga = (g: 'A' | 'B' | 'C', i: number, f: 'fase1' | 'fase2' | 'fase3' = 'fase1') => sessione(g).voci[i].righe[f].map((r) => `${r.s}x${r.r}`);
+    for (const g of ['A', 'C'] as const) for (const i of [0, 1, 4]) for (const f of ['fase1', 'fase2', 'fase3'] as const) {
+      expect(new Set(sessione(g).voci[i].righe[f].map((r) => JSON.stringify(r))).size, `${g} voce ${i} ${f}`).toBeGreaterThan(1);
+    }
+    expect(riga('A', 1)).toEqual(['3x10', '3x10', '3x11', '3x11', '4x10', '4x10']);
+    expect(riga('A', 4)).toEqual(['3x10', '3x10', '3x11', '3x11', '3x12', '3x10']);
+    expect(riga('C', 1)).toEqual(['3x12', '3x12', '3x13', '3x13', '3x14', '3x14']);
+    expect(riga('C', 4)).toEqual(riga('A', 4));
+    // B: sempre 3 giri, salgono le ripetizioni.
+    expect(riga('B', 0)).toEqual(['3x12', '3x12', '3x13', '3x13', '3x14', '3x14']);
+    expect(riga('B', 1)).toEqual(['3x12', '3x12', '3x13', '3x13', '3x14', '3x12']);
+    expect(sessione('B').voci.every((v) => (['fase1', 'fase2', 'fase3'] as const).every((f) => v.righe[f].every((r) => r.s === 3)))).toBe(true);
+    // Salendo di ripetizioni il carico non scende, e l'hip thrust della B resta più leggero di quello della A.
+    const c = ctx({ test: { hip_thrust: test('hip_thrust', 100), lat_larga: test('lat_larga', 40), stacco_rumeno: test('stacco_rumeno', 60) } });
+    const kg = (g: 'A' | 'B', i: number, f: 'fase1' | 'fase2' | 'fase3', r: number) => prescrivi(sessione(g).voci[i], sed(g, f, r, f), c).kg!;
+    expect([1, 2, 3, 4, 5, 6].map((r) => kg('A', 4, 'fase1', r))).toEqual([28, 28, 28, 28, 28, 28]);
+    const rdl = [1, 2, 3, 4, 5, 6].map((r) => kg('A', 1, 'fase3', r));
+    expect(rdl).toEqual([...rdl].sort((a, b) => a - b));
+    expect(rdl[5]).toBeGreaterThan(rdl[0]);
+    for (const f of ['fase1', 'fase2', 'fase3'] as const) for (let r = 1; r <= 6; r++) expect(kg('B', 0, f, r)).toBeLessThan(kg('A', 0, f, r));
+  });
+
+  it('le serie sono quelle scelte, con qualsiasi obiettivo e in ogni settimana delle tre fasi', () => {
+    const serie = (g: 'A' | 'B' | 'C', obiettivo: 'mantenimento' | 'definizione', fase: 'fase1' | 'fase2' | 'fase3' = 'fase1', riga = 1) =>
+      pianoSeduta(sed(g, fase, riga, fase), ctx({ obiettivo }), g === 'B' ? 'pha' : 'classica').voci.map((v) => v.p.serie);
+    for (const o of ['mantenimento', 'definizione'] as const) {
+      expect(serie('A', o)).toEqual([3, 3, 3, 3, 3, 2, 3]);
+      expect(serie('B', o)).toEqual([3, 3, 3, 3, 3, 3, 3]);
+      expect(serie('C', o)).toEqual([3, 3, 3, 3, 3, 2, 3]);
+    }
+    // Nelle settimane dopo il programma può aggiungere serie, mai toglierne rispetto alla prima.
+    for (const g of ['A', 'B', 'C'] as const) for (const f of ['fase1', 'fase2', 'fase3'] as const) for (let r = 1; r <= 6; r++) {
+      serie(g, 'definizione', f, r).forEach((n, i) => expect(n, `${g} ${f} sett. ${r} voce ${i}`).toBeGreaterThanOrEqual(serie(g, 'definizione')[i]));
+    }
   });
 
   it('PHA della B: tutta in circuito, con l’hip thrust leggero (62 kg contro i 75 della A) come prima stazione', () => {
     const c = ctx({ test: { hip_thrust: test('hip_thrust', 100) } });
-    const p = pianoSeduta(sed('B', 'fase1', 1), c, 'pha', 75);
+    const p = pianoSeduta(sed('B', 'fase1', 1), c, 'pha');
     expect(p.voci.every((v) => v.circuito)).toBe(true);
     expect(p.voci.map((v) => v.p.esercizio_id)).toEqual(['hip_thrust', 'lat_larga', 'stacco_rumeno_manubri', 'spinte_manubri_seduto', 'clam_shell', 'chest_press', 'plank']);
     expect(p.voci[0].p).toMatchObject({ serie: 3, rip: 12, kg: 62 });
@@ -164,15 +194,15 @@ describe('seduta: durata, tetto di tempo, circuito PHA', () => {
     expect(p.durataS).toBe(2415);
     // Ogni giro è completo: tutte le stazioni hanno le stesse serie, in ogni fase, obiettivo e nello scarico.
     for (const f of ['fase1', 'fase2', 'fase3'] as const) for (const fase of [f, 'scarico'] as const) for (const obiettivo of ['mantenimento', 'definizione'] as const) {
-      const x = pianoSeduta(sed('B', fase, 1, f), ctx({ obiettivo }), 'pha', 75);
+      const x = pianoSeduta(sed('B', fase, 1, f), ctx({ obiettivo }), 'pha');
       expect(new Set(x.voci.map((v) => v.p.serie)).size, `${f} ${fase} ${obiettivo}`).toBe(1);
     }
     // Il test dell'hip thrust si fa nella A, non anche nella B.
-    expect(pianoSeduta(sed('B', 'test', 1, 'fase1'), c, 'classica', 75).voci.map((v) => v.voce.id)).not.toContain('B8');
+    expect(pianoSeduta(sed('B', 'test', 1, 'fase1'), c, 'classica').voci.map((v) => v.voce.id)).not.toContain('B8');
   });
 
   it('PHA su A e C: hip thrust pesante e stacco restano a serie normali', () => {
-    const fuori = (g: 'A' | 'C') => pianoSeduta(sed(g, 'fase1', 1), ctx(), 'pha', 75).voci.filter((v) => !v.circuito).map((v) => v.p.esercizio_id);
+    const fuori = (g: 'A' | 'C') => pianoSeduta(sed(g, 'fase1', 1), ctx(), 'pha').voci.filter((v) => !v.circuito).map((v) => v.p.esercizio_id);
     expect(fuori('A')).toEqual(['hip_thrust']);
     expect(fuori('C')).toEqual(['stacco']);
   });
@@ -182,7 +212,7 @@ describe('seduta: durata, tetto di tempo, circuito PHA', () => {
       A1: { esercizio_id: 'squat', serie: [1, 2, 3].map((n) => ({ n, kg_prev: 40, rip_prev: 5, fatta: true })) },
       A2: { esercizio_id: 'hip_thrust', serie: [1, 2, 3].map((n) => ({ n, kg_prev: 75, rip_prev: 8, fatta: false })) },
     };
-    const p = pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica', 75, reg);
+    const p = pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica', reg);
     expect(p.voci.map((v) => v.p.esercizio_id)).toEqual(['squat', 'hip_thrust']);
     expect(p.voci[0].p).toMatchObject({ serie: 3, rip: 5 });
   });
@@ -199,7 +229,7 @@ describe('seduta: durata, tetto di tempo, circuito PHA', () => {
   });
 
   it('progressione doppia: parte alta in cima al range in tutte le serie → +1 passo; altrimenti niente', () => {
-    const piano = pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica', 75);
+    const piano = pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica');
     const reg: Record<string, RegistroVoce> = {
       A5: { esercizio_id: 'lat_larga', serie: [1, 2, 3].map((n) => ({ n, kg_prev: 30, rip_prev: 10, kg: 30, rip: 12, fatta: true })) },
       A6: { esercizio_id: 'panca_inclinata_manubri', serie: [1, 2, 3].map((n) => ({ n, kg_prev: 10, rip_prev: 10, kg: 10, rip: n === 3 ? 11 : 12, fatta: true })) },

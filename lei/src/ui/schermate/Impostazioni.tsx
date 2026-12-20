@@ -25,7 +25,7 @@ import {
   ultimoSalvataggio,
 } from '../../store/stato';
 import { accedi, configSync, erroreSync, esci, registrati, salvaConfigSync, sessioneSync, sincronizza, statoSync, ultimaSync } from '../../store/sync';
-import { Avviso, SceltaSettimana, Scelte, Stepper, Testata, formatoData, formatoKg } from '../componenti/comuni';
+import { Avviso, Scelte, Stepper, Testata, formatoData, formatoKg } from '../componenti/comuni';
 import { Icona } from '../componenti/IconaEsercizio';
 import { DESCRIZIONE_OBIETTIVO, NOMI_OBIETTIVO } from '../etichette';
 import { avviaTimer, chiediPermessoNotifiche, sbloccaAudio } from '../timer';
@@ -111,8 +111,8 @@ function Programma() {
   return (
     <div class="colonna" style="gap:12px">
       <p class="muto">Programma di {pr.mesi} mesi, iniziato il {formatoData(pr.creato)}: {descrivi(pr.composizione)}. Sedute fatte {fatte} di {pr.sedute.length}.</p>
-      <div class="campo"><label>Settimana</label><SceltaSettimana imp={imp} onCambia={(m) => void aggiornaImpostazioni(m)} /></div>
-      <div class="campo"><label>Tetto di tempo per seduta</label><Scelte valori={[60, 75, 90]} valore={imp.T} onCambia={(T) => void aggiornaImpostazioni({ T })} etichette={{ 60: '60 min', 75: '75 min', 90: '90 min' }} /><p class="piccolo">In classica, oltre il tetto la parte alta perde qualche serie; i glutei restano interi.</p></div>
+      <div class="campo"><label>Settimana</label><p class="piccolo">A e C in sala pesi a serie normali, B in circuito PHA. Le serie sono sempre quelle del programma.</p></div>
+      <div class="campo"><label>Quanto dura di solito la seduta</label><Scelte valori={[60, 75, 90]} valore={imp.T} onCambia={(T) => void aggiornaImpostazioni({ T })} etichette={{ 60: '60 min', 75: '75 min', 90: '90 min' }} /><p class="piccolo">Serve solo a stimare le calorie: non toglie serie.</p></div>
       <div class="separatore" />
       <h3>Nuovo programma</h3>
       <p class="piccolo">Chiude quello in corso (lo storico resta nei Progressi) e ne apre uno nuovo.</p>

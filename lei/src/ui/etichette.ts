@@ -3,8 +3,8 @@ import { NOMI_FASI_BREVI } from '../data/programma';
 
 export const NOMI_OBIETTIVO: Record<Obiettivo, string> = { definizione: 'Dimagrimento', mantenimento: 'Mantenimento e costruzione' };
 export const DESCRIZIONE_OBIETTIVO: Record<Obiettivo, string> = {
-  mantenimento: 'Calorie di mantenimento: tutte le serie del libro, recuperi del circuito pieni.',
-  definizione: 'In deficit: una serie in meno sulla parte alta e sui glutei complementari (mai sui fondamentali, carichi uguali), recuperi del circuito più brevi.',
+  mantenimento: 'Calorie di mantenimento: stesse serie, recuperi del circuito pieni.',
+  definizione: 'In deficit: stesse serie e stessi carichi, recuperi del circuito più brevi.',
 };
 
 export interface InfoSettimana {

@@ -2,20 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./db', async (orig) => ({ ...(await orig<typeof import('./db')>()), salvaChiave: vi.fn(async () => {}), salvaMeta: vi.fn(async () => {}) }));
 
-import { creaProfilo, IMPOSTAZIONI_DEFAULT, modoDi, modoPredefinito, pianoDi, salvaTest, sostituisciEsercizio, stato } from './stato';
+import { creaProfilo, modoDi, modoPredefinito, pianoDi, salvaTest, sostituisciEsercizio, stato } from './stato';
 
-// Richieste del 13/12/2026: settimana "2 in sala pesi + 1 PHA" e cambio dell'esercizio nella seduta di test.
+// Richieste del 13 e 20/12/2026: settimana "2 in sala pesi + 1 PHA" e cambio dell'esercizio nella seduta di test.
 describe('Lei: settimana 2 + 1 PHA', () => {
-  it('di default A e C sono in sala pesi, B è in PHA', () => {
-    expect(IMPOSTAZIONI_DEFAULT.giornoPha).toBe('B');
-    expect(modoPredefinito('A', IMPOSTAZIONI_DEFAULT)).toBe('classica');
-    expect(modoPredefinito('B', IMPOSTAZIONI_DEFAULT)).toBe('pha');
-    expect(modoPredefinito('C', IMPOSTAZIONI_DEFAULT)).toBe('classica');
-  });
-  it('"3 PHA" prevale sul giorno; "3 sala pesi" non ne ha nessuno', () => {
-    expect(modoPredefinito('A', { phaDefault: true, giornoPha: 'C' })).toBe('pha');
-    expect(modoPredefinito('C', { phaDefault: false, giornoPha: null })).toBe('classica');
-    expect(modoPredefinito('B', { phaDefault: false, giornoPha: 'B' })).toBe('pha');
+  it('A e C in sala pesi, B in PHA: vale anche per chi aveva salvato un’altra combinazione', async () => {
+    expect((['A', 'B', 'C'] as const).map(modoPredefinito)).toEqual(['classica', 'pha', 'classica']);
+    await creaProfilo({ nome: 'Prova', esperienza: 'intermedio', obiettivo: 'definizione', mesi: 6, impostazioni: { phaDefault: true, giornoPha: null } as object });
+    expect(stato.value.programma!.sedute.filter((s) => s.fase === 'fase1').slice(0, 3).map((s) => modoDi(s))).toEqual(['classica', 'pha', 'classica']);
   });
   it('nel programma le sedute B partono in circuito con l’hip thrust leggero, le A e C no (i test sempre a serie normali)', async () => {
     await creaProfilo({ nome: 'Prova', esperienza: 'intermedio', obiettivo: 'mantenimento', mesi: 6 });

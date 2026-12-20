@@ -5,7 +5,7 @@ vi.mock('./db', async (orig) => ({ ...(await orig<typeof import('./db')>()), sal
 
 import { sessione } from '../data/programma';
 import { tipoTest } from '../motore/prescrizione';
-import { avvia, creaProfilo, pianoDi, salvaTest, stato } from './stato';
+import { avvia, creaProfilo, iniziaSeduta, pianoDi, salvaTest, stato } from './stato';
 
 // Aggiornamento dell'app con il programma cambiato (20/12/2026): i dati salvati con le sedute di prima restano.
 it('dopo l’aggiornamento massimali, carichi scelti e sedute fatte restano; senza carico solo gli esercizi mai testati', async () => {
@@ -32,4 +32,26 @@ it('dopo l’aggiornamento massimali, carichi scelti e sedute fatte restano; sen
   expect(nuovi).toEqual(['affondi_dietro', 'abductor', 'stacco_rumeno_manubri', 'adductor']);
   const c = dopo.sedute.find((s) => s.fase === 'fase1' && s.giorno === 'C')!;
   expect(pianoDi(c).voci.find((v) => v.p.esercizio_id === 'stacco')!.p.kg).toBeGreaterThan(0);
+});
+
+it('una seduta in corso aperta con 2 serie recupera la terza, senza toccare quelle già fatte', async () => {
+  await creaProfilo({ nome: 'Prova', esperienza: 'intermedio', obiettivo: 'definizione', mesi: 6 });
+  const [a, b, c] = stato.value.programma!.sedute.filter((s) => s.fase === 'fase1');
+  await iniziaSeduta(a.id, 'classica');
+  await iniziaSeduta(b.id, 'classica');
+  await iniziaSeduta(c.id, 'classica');
+  // Salvataggio di prima: 2 serie invece di 3; nella A una serie fatta, la C già completata una volta e riaperta.
+  const salvati = JSON.parse(JSON.stringify(stato.value)) as typeof stato.value;
+  for (const s of [a, b, c]) for (const v of Object.values(salvati.registro[s.id].voci)) v.serie = v.serie.slice(0, 2);
+  Object.assign(salvati.registro[a.id].voci.A3.serie[0], { fatta: true, kg: 40, rip: 10 });
+  salvati.registro[c.id].completata = '2026-12-20';
+  salvato.stato = salvati;
+  await avvia();
+  const reg = stato.value.registro;
+  expect(Object.values(reg[a.id].voci).map((v) => v.serie.length)).toEqual([3, 3, 3, 3, 3, 2, 3]);
+  expect(reg[a.id].voci.A3.serie[0]).toMatchObject({ fatta: true, kg: 40, rip: 10 });
+  expect(reg[a.id].voci.A3.serie[2]).toMatchObject({ n: 3, fatta: false, rip_prev: 10 });
+  expect(Object.values(reg[b.id].voci).every((v) => v.serie.length === 3)).toBe(true);
+  expect(reg[b.id].modo).toBe('pha');
+  expect(Object.values(reg[c.id].voci).every((v) => v.serie.length === 2)).toBe(true);
 });

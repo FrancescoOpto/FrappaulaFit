@@ -5,7 +5,7 @@ import { SEDUTE } from '../../data/programma';
 import { MESI_DURATA, componi, descrivi, settimaneDaMesi, sigla } from '../../motore/calendario';
 import { PASSI_DEFAULT, PASSI_MAX, PASSI_MIN, PASSO_STEPPER } from '../../motore/energia';
 import { creaProfilo } from '../../store/stato';
-import { Avviso, SceltaSettimana, Scelte, Stepper } from '../componenti/comuni';
+import { Avviso, Scelte, Stepper } from '../componenti/comuni';
 import { Icona } from '../componenti/IconaEsercizio';
 import { DESCRIZIONE_OBIETTIVO, NOMI_OBIETTIVO } from '../etichette';
 import { applicaTema } from '../tema';
@@ -22,7 +22,6 @@ export function Setup() {
   const [obiettivo, setObiettivo] = useState<Obiettivo>('mantenimento');
   const [mesi, setMesi] = useState<number>(6);
   const [T, setT] = useState<number>(75);
-  const [settimana, setSettimana] = useState<{ phaDefault: boolean; giornoPha: 'A' | 'B' | 'C' | null }>({ phaDefault: false, giornoPha: 'B' });
   const [tema, setTema] = useState<Tema>(() => {
     try {
       return localStorage.getItem('frappaula-lei-tema') === 'chiaro' ? 'chiaro' : 'scuro';
@@ -53,7 +52,7 @@ export function Setup() {
       esperienza,
       obiettivo,
       mesi,
-      impostazioni: { T, ...settimana, tema },
+      impostazioni: { T, tema },
       datiCorporei: mostraCorpo ? { eta: parseInt(eta, 10) || undefined, altezzaCm: parseFloat(altezza) || undefined, pesoKg: pesoKg || undefined, bfPct: parseFloat(bf.replace(',', '.')) || undefined, passiGiorno: passi } : undefined,
     });
     setSalvando(false);
@@ -103,13 +102,13 @@ export function Setup() {
           {esperienza === 'principiante' ? <Avviso>Il libro consiglia di ripetere due volte il programma per principianti prima di questo. Si può partire lo stesso: i carichi della Fase 1 sono moderati (65 % del massimale) e la tecnica viene prima di tutto.</Avviso> : null}
         </div>
         <div class="campo">
-          <label>Come organizzi la settimana?</label>
-          <SceltaSettimana imp={settimana} onCambia={setSettimana} />
+          <label>Settimana</label>
+          <p class="piccolo">A e C in sala pesi a serie normali, B in circuito PHA. Le serie sono sempre quelle del programma.</p>
         </div>
         <div class="campo">
-          <label>Quanto tempo hai per seduta?</label>
+          <label>Quanto dura di solito la seduta?</label>
           <Scelte valori={[60, 75, 90]} valore={T} onCambia={setT} etichette={{ 60: '60 min', 75: '75 min', 90: '90 min' }} />
-          <p class="piccolo">È un tetto: in classica, se una seduta lo supera, la parte alta perde qualche serie; i glutei del libro restano interi. Con 75′ la seduta più lunga ci sta tutta.</p>
+          <p class="piccolo">Serve solo a stimare le calorie: non toglie serie.</p>
         </div>
       </div>
 

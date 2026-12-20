@@ -229,12 +229,8 @@ export interface DatiCorporei {
 export interface Impostazioni {
   tema: Tema;
   arrotondamento: 0.5 | 1 | 2.5;
-  /** Tetto di durata della seduta in minuti (in classica la parte alta perde serie se si sfora). */
+  /** Durata media della seduta in minuti: serve solo alla stima delle calorie. */
   T: number;
-  /** Tutte le sedute in circuito PHA (prevale su `giornoPha`). */
-  phaDefault: boolean;
-  /** Settimana "2 in sala pesi + 1 PHA": la seduta di questo giorno parte in PHA; null = nessuna. */
-  giornoPha: Giorno | null;
   suoni: boolean;
   vibrazione: boolean;
   notifiche: boolean;

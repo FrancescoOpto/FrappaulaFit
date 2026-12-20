@@ -4,7 +4,7 @@ import { ESERCIZI_PER_ID, passoCarico } from '../data/esercizi';
 import { arrotonda } from './carichi';
 import { prescrivi, type Contesto, type Prescrizione } from './prescrizione';
 
-// Piano di una seduta: prescrizioni, ordine (classica o PHA), durata stimata e tetto di tempo.
+// Piano di una seduta: prescrizioni, ordine (classica o PHA) e durata stimata.
 // PHA (Peripheral Heart Action): gli esercizi pesanti restano a serie normali; gli altri glutei e la parte alta
 // diventano un circuito che alterna basso e alto, l'addome in coda. Un giro = una serie di ogni stazione;
 // una stazione con meno serie esce dal circuito nei giri finali.
@@ -23,8 +23,6 @@ export interface VocePiano {
   p: Prescrizione;
   /** Nel circuito PHA. */
   circuito: boolean;
-  /** Serie tolte per il tetto di tempo. */
-  tolte: number;
 }
 
 export interface PianoSeduta {
@@ -34,7 +32,6 @@ export interface PianoSeduta {
   stazioni: string[];
   giri: number;
   durataS: number;
-  tolte: number;
 }
 
 /** Durata stimata: riscaldamento + parte a serie normali + circuito. */
@@ -99,26 +96,14 @@ export function vociDaRegistro(s: Pick<Seduta, 'giorno' | 'faseRif'>, registro: 
 }
 
 /**
- * Piano della seduta. In classica, se la durata stimata supera il tetto T, la parte alta perde una serie alla volta
- * (dall'ultimo esercizio, mai sotto 2) finché rientra; i glutei del libro non si toccano. In PHA nessun taglio.
+ * Piano della seduta. Le serie sono sempre quelle del programma: né l'obiettivo né la durata ne tolgono.
  */
-export function pianoSeduta(s: Pick<Seduta, 'giorno' | 'fase' | 'faseRif' | 'riga'>, c: Contesto, modo: ModoSeduta, T: number, registro?: Record<string, RegistroVoce>): PianoSeduta {
+export function pianoSeduta(s: Pick<Seduta, 'giorno' | 'fase' | 'faseRif' | 'riga'>, c: Contesto, modo: ModoSeduta, registro?: Record<string, RegistroVoce>): PianoSeduta {
   const modello = registro && s.fase !== 'test' ? vociDaRegistro(s, registro) : sessione(s.giorno).voci;
   let voci: VocePiano[] = modello.filter((voce) => !voce.leggero || s.fase !== 'test').map((voce) => {
     const p = prescrivi(voce, s, c);
-    return { voce, p, circuito: modo === 'pha' && s.fase !== 'test' && !p.pesante, tolte: 0 };
+    return { voce, p, circuito: modo === 'pha' && s.fase !== 'test' && !p.pesante };
   });
-  let tolte = 0;
-  if (modo === 'classica' && s.fase !== 'test') {
-    let guardia = 0;
-    while (durataStimata(voci, modo, c.obiettivo) > T * 60 && guardia++ < 40) {
-      const v = [...voci].reverse().find((x) => x.voce.parte === 'alta' && x.p.serie > 2);
-      if (!v) break;
-      v.p = { ...v.p, serie: v.p.serie - 1 };
-      v.tolte++;
-      tolte++;
-    }
-  }
   if (modo === 'pha' && s.fase !== 'test') {
     const pesanti = voci.filter((v) => !v.circuito);
     voci = [...pesanti, ...ordinePha(voci.filter((v) => v.circuito))];
@@ -130,7 +115,6 @@ export function pianoSeduta(s: Pick<Seduta, 'giorno' | 'fase' | 'faseRif' | 'rig
     stazioni: st.map((v) => v.voce.id),
     giri: st.length ? Math.max(...st.map((v) => v.p.serie)) : 0,
     durataS: s.fase === 'test' ? 0 : durataStimata(voci, modo, c.obiettivo),
-    tolte,
   };
 }
 

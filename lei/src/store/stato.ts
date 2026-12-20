@@ -3,11 +3,11 @@ import type { CaricoCorrente, Checkin, DatiCorporei, Esperienza, Impostazioni, M
 import { CHIAVI, type Chiave, caricaMeta, caricaStato, salvaChiave, salvaMeta, cancellaTutto, STATO_VUOTO } from './db';
 import { componi, generaSedute, settimaneDaMesi } from '../motore/calendario';
 import { pianoSeduta, progressioneDoppia, type PianoSeduta } from '../motore/seduta';
-import { massimaleDaSerie, type Contesto } from '../motore/prescrizione';
+import { massimaleDaSerie, rigaDi, type Contesto } from '../motore/prescrizione';
 import { arrotonda, stimaMassimale } from '../motore/carichi';
 import { valutaRicalcolo } from '../motore/ricalcolo';
 import { ESERCIZI_PER_ID } from '../data/esercizi';
-import { sessione } from '../data/programma';
+import { GIORNO_PHA, sessione } from '../data/programma';
 
 // Stato globale dell'app di lei. Ogni mutazione passa da `aggiorna`, che salva le chiavi toccate.
 
@@ -21,11 +21,7 @@ export const programma = computed(() => stato.value.programma);
 export const IMPOSTAZIONI_DEFAULT: Impostazioni = {
   tema: 'scuro',
   arrotondamento: 0.5,
-  // In classica la seduta A arriva a ~68′ nelle settimane con più serie: 75′ evita i tagli (PROPOSTA §4).
   T: 75,
-  phaDefault: false,
-  // Settimana 2 + 1: A e B in sala pesi, C in circuito PHA (chiesto dall'utente il 13/12/2026). La C ha più stazioni.
-  giornoPha: 'B',
   suoni: true,
   vibrazione: true,
   notifiche: false,
@@ -53,8 +49,42 @@ function conEtichetteAttuali(st: Stato): Stato {
   return { ...st, programma: { ...pr, sedute: pr.sedute.map((s) => ({ ...s, etichetta: sessione(s.giorno).etichetta })) } };
 }
 
+/**
+ * Sedute in corso aperte quando l'app toglieva serie (Dimagrimento, tetto di tempo): si aggiungono quelle che mancano,
+ * senza toccare le serie già registrate. Se nessuna serie è fatta, il modo torna quello della settimana (B in PHA).
+ */
+function conSerieAttuali(st: Stato): Stato {
+  const registro = { ...st.registro };
+  let cambiato = false;
+  for (const s of st.programma?.sedute ?? []) {
+    const reg = registro[s.id];
+    if (!reg || s.stato !== 'in_corso' || s.fase === 'test' || reg.completata) continue;
+    const modello = sessione(s.giorno).voci;
+    const posto = (id: string) => modello.findIndex((v) => v.id === id);
+    const iniziata = Object.values(reg.voci).some((v) => v.serie.some((x) => x.fatta));
+    const modo = iniziata ? reg.modo : modoPredefinito(s.giorno);
+    let mancano = false;
+    const voci = Object.entries(reg.voci).map(([id, rv]): [string, RegistroVoce] => {
+      const voce = modello[posto(id)];
+      const ultima = rv.serie[rv.serie.length - 1];
+      const serie = [...rv.serie];
+      while (voce && ultima && serie.length < rigaDi(voce, s).s) {
+        serie.push({ n: serie.length + 1, kg_prev: ultima.kg ?? ultima.kg_prev, kg_piano: ultima.kg_piano, rip_prev: ultima.rip_prev, fatta: false });
+        mancano = true;
+      }
+      return [id, { ...rv, serie }];
+    });
+    if (!mancano && modo === reg.modo) continue;
+    registro[s.id] = { ...reg, modo, voci: Object.fromEntries(iniziata ? voci : voci.sort((a, b) => posto(a[0]) - posto(b[0]))) };
+    cambiato = true;
+  }
+  return cambiato ? { ...st, registro } : st;
+}
+
+const conProgrammaAttuale = (st: Stato): Stato => conSerieAttuali(conEtichetteAttuali(st));
+
 export async function avvia(): Promise<void> {
-  stato.value = conEtichetteAttuali(await caricaStato());
+  stato.value = conProgrammaAttuale(await caricaStato());
   meta = await caricaMeta();
   pronto.value = true;
 }
@@ -81,7 +111,7 @@ export async function segnaInviate(chiavi: Chiave[]) {
 }
 
 export async function sostituisciStato(nuovo: Stato, chiavi: Chiave[] = [...CHIAVI]): Promise<void> {
-  await aggiorna(conEtichetteAttuali(nuovo), chiavi);
+  await aggiorna(conProgrammaAttuale(nuovo), chiavi);
 }
 
 export async function azzeraTutto(): Promise<void> {
@@ -188,24 +218,23 @@ export function contesto(): Contesto {
   };
 }
 
-/** Modo della seduta: quello del registro se è iniziata, altrimenti quello di default. */
+/** Modo della seduta: quello del registro se è iniziata, altrimenti quello della settimana. */
 export function modoDi(s: Seduta): ModoSeduta {
-  return stato.value.registro[s.id]?.modo ?? modoPredefinito(s.giorno, impostazioni.value);
+  return stato.value.registro[s.id]?.modo ?? modoPredefinito(s.giorno);
 }
 
-/** Modo proposto per un giorno: tutte PHA, oppure solo il giorno PHA della settimana 2 + 1. */
-export function modoPredefinito(giorno: Seduta['giorno'], imp: Pick<Impostazioni, 'phaDefault' | 'giornoPha'>): ModoSeduta {
-  if (imp.phaDefault) return 'pha';
-  return imp.giornoPha === giorno ? 'pha' : 'classica';
+/** Settimana fissa: A e C in sala pesi, B in PHA. Le scelte salvate da versioni precedenti non contano più. */
+export function modoPredefinito(giorno: Seduta['giorno']): ModoSeduta {
+  return giorno === GIORNO_PHA ? 'pha' : 'classica';
 }
 
 export function pianoDi(s: Seduta, modo: ModoSeduta = modoDi(s)): PianoSeduta {
-  return pianoSeduta(s, contesto(), modo, impostazioni.value.T, stato.value.registro[s.id]?.voci);
+  return pianoSeduta(s, contesto(), modo, stato.value.registro[s.id]?.voci);
 }
 
 function registroNuovo(s: Seduta, modo: ModoSeduta): RegistroSeduta {
   const pr = stato.value.programma!;
-  const piano = pianoSeduta(s, contesto(), modo, impostazioni.value.T);
+  const piano = pianoSeduta(s, contesto(), modo);
   const voci: Record<string, RegistroVoce> = {};
   for (const v of piano.voci) {
     const serie: SerieRegistrata[] = [];
@@ -222,7 +251,7 @@ async function salvaSeduta(seduta: Seduta, mod: Partial<Programma> = {}, extra: 
   await aggiorna({ programma: { ...pr, ...mod, sedute }, ...extra }, ['programma', ...chiavi]);
 }
 
-/** Avvia la seduta nel modo scelto (classica o PHA): crea il registro con i valori previsti. */
+/** Avvia la seduta (A e C classiche, B in PHA): crea il registro con i valori previsti. */
 export async function iniziaSeduta(id: string, modo: ModoSeduta = 'classica'): Promise<void> {
   const s = sedutaPerId(id);
   if (!s || s.stato === 'completata') return;
@@ -232,16 +261,6 @@ export async function iniziaSeduta(id: string, modo: ModoSeduta = 'classica'): P
   }
   const reg = registroNuovo(s, s.fase === 'test' ? 'classica' : modo);
   await salvaSeduta({ ...s, stato: 'in_corso', data: reg.iniziata }, {}, { registro: { ...stato.value.registro, [id]: reg } }, ['registro']);
-}
-
-/** Cambia classica ↔ PHA finché nessuna serie è stata fatta. */
-export async function cambiaModo(id: string, modo: ModoSeduta): Promise<boolean> {
-  const s = sedutaPerId(id);
-  const reg = stato.value.registro[id];
-  if (!s || !reg || reg.modo === modo) return false;
-  if (Object.values(reg.voci).some((v) => v.serie.some((x) => x.fatta))) return false;
-  await aggiorna({ registro: { ...stato.value.registro, [id]: { ...registroNuovo(s, modo), iniziata: reg.iniziata } } }, ['registro']);
-  return true;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { arrotonda } from '../../motore/carichi';
 import { useState } from 'preact/hooks';
 import { ESERCIZI_PER_ID, NOMI_GRUPPI, NOMI_MOVIMENTI } from '../../data/esercizi';
 import { NOMI_FASI } from '../../data/programma';
@@ -73,26 +74,30 @@ export function Scheda({ sedutaId, voceId }: { sedutaId: string; voceId: string 
       ) : null}
       {!v.p.senzaCarico && !t && s.fase !== 'test' ? <Avviso tipo="info">Nessun test per questo esercizio: alla prima serie scegli tu il carico{v.p.rm ? ` (circa ${v.p.rm} ripetizioni al massimo)` : ''}; l’app lo ricorda per le volte dopo.</Avviso> : null}
 
-      {glutei && righe.length > 1 ? (
+      {righe.length > 1 && (glutei || righe.some((r) => r.r !== righe[0].r)) ? (
         <div class="carta">
           <h3>{NOMI_FASI[s.faseRif]}: le settimane</h3>
           <table class="tabella">
             <thead><tr><th>Sett.</th><th>Serie</th><th class="num">Carico</th></tr></thead>
             <tbody>
               {righe.map((r, i) => {
-                const kg = t ? caricoPiano(t.rm1, r, passo) : undefined;
+                const piano = t ? caricoPiano(t.rm1, r, passo) : undefined;
+                // Da oggi in poi vale il carico scelto da lei o alzato dalla progressione, con gli aumenti del piano.
+                const scelto = i + 1 >= s.riga && !v.p.senzaCarico ? v.p.corrente : undefined;
+                const kg = scelto ? (scelto.rif && piano ? arrotonda(scelto.kg * (piano / scelto.rif), passo) : scelto.kg) : piano;
                 const oggi = s.fase !== 'scarico' && s.riga === i + 1;
                 return (
                   <tr style={oggi ? 'color:var(--accento2);font-weight:700' : undefined}>
                     <td>{i + 1}{oggi ? ' ·' : ''}</td>
-                    <td>{r.s} × {r.max ? 'max' : r.r}</td>
+                    <td>{r.s} × {r.max ? 'max' : r.r}{def?.secondi ? '″' : ''}</td>
                     <td class="num">{r.pct ? `${Math.round(r.pct * 100)} %` : r.rm ? `${r.rm} RM${r.inc ? ` +${Math.round(r.inc * 100)} %` : ''}` : ''}{kg ? ` · ${formatoKg(kg)}` : ''}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          <p class="piccolo">Le settimane si riferiscono alla fase intera del libro{pr.composizione.some((x) => x.fase === s.faseRif && x.giro === s.giro && x.settimane < 6) ?'; nel tuo piano la fase è più corta e salta alcune righe' : ''}.{t ? ` Massimale di riferimento: ${formatoKg(t.rm1)}.` : ''}{righe.some((r) => r.inc) ? ' Gli aumenti "+%" del libro non superano mai il carico da una ripetizione di riserva.' : ''}</p>
+          {v.voce.ripMax && !v.p.senzaCarico ? <p class="piccolo">Quando arrivi a {v.voce.ripMax} ripetizioni in tutte le serie, la volta dopo l’app alza il carico di un passo.</p> : null}
+          <p class="piccolo">Le settimane si riferiscono alla fase intera{pr.composizione.some((x) => x.fase === s.faseRif && x.giro === s.giro && x.settimane < 6) ?'; nel tuo piano la fase è più corta e salta alcune righe' : ''}.{t ? ` Massimale di riferimento: ${formatoKg(t.rm1)}.` : ''}{righe.some((r) => r.inc) ? ' Gli aumenti "+%" del libro non superano mai il carico da una ripetizione di riserva.' : ''}</p>
         </div>
       ) : null}
 

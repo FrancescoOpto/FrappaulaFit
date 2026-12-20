@@ -18,6 +18,15 @@ const rm = (base: number, righe: [number, number, number?][]): Riga[] => righe.m
 /** Serie a cedimento ("max") con il carico da n RM. */
 const max = (s: number, n: number): Riga[] => sei({ s, r: n, rm: n, max: true });
 
+/**
+ * Gradini di ripetizioni a carico fermo: base, base, +1, +1, +2, poi di nuovo base. Con `ripMax` = base + 2, chi completa
+ * la settimana 5 sale di un passo di carico (progressioneDoppia) e riparte dalla base. Chiesto dall'utente il 20/12/2026;
+ * lo schema è nostro [Ipotesi]. Nelle fasi corte le righe 1, 3, 5 danno comunque base, +1, +2.
+ */
+const gradini = (s: number, r: number, base: number): Riga[] => [0, 0, 1, 1, 2, 0].map((x) => ({ s, r: r + x, rm: base }));
+/** Come `gradini`, senza tornare alla base: per le voci che non alzano il carico da sole. */
+const crescenti = (s: number, r: number, passo: number, base?: number): Riga[] => [0, 0, 1, 1, 2, 2].map((x) => ({ s, r: r + x * passo, rm: base }));
+
 const STACCO: Record<FaseLavoro, Riga[]> = {
   fase1: pct([[3, 5, 0.65], [3, 5, 0.65], [4, 5, 0.65], [4, 5, 0.65], [5, 5, 0.65], [5, 5, 0.65]]),
   fase2: pct([[3, 6, 0.65], [4, 6, 0.65], [4, 5, 0.7], [5, 5, 0.7], [5, 4, 0.75], [6, 4, 0.75]]),
@@ -34,6 +43,9 @@ const I15b = 0.3225;
 function alta(id: string, esercizio: string, s: number, r: number, ripMax: number, recupero: number, superserie?: string): Voce {
   return { id, parte: 'alta', esercizio: tutte(esercizio), righe: tutte(sei({ s, r, rm: r + 2 })), recupero: tutte(recupero), ripMax, superserie };
 }
+
+/** Parte alta con le ripetizioni che salgono settimana per settimana. */
+const altaGradini = (id: string, esercizio: string, s: number, r: number, recupero: number): Voce => ({ ...alta(id, esercizio, s, r, r + 2, recupero), righe: tutte(gradini(s, r, r + 2)) });
 
 const SEDUTA_A: SessioneModello = {
   giorno: 'A',
@@ -53,9 +65,9 @@ const SEDUTA_A: SessioneModello = {
     {
       id: 'A3', parte: 'glutei', esercizio: tutte('stacco_rumeno'),
       righe: {
-        fase1: sei({ s: 3, r: 10, rm: 12 }),
+        fase1: rm(12, [[3, 10], [3, 10], [3, 11], [3, 11], [4, 10], [4, 10]]), // prima ripetizioni, poi una serie [Ipotesi]
         fase2: rm(14, [[3, 12], [3, 12], [4, 12], [3, 10, I10], [3, 10, I10], [4, 10, I10]]),
-        fase3: rm(12, [[3, 10], [3, 10], [3, 10], [3, 8, I10], [3, 8, I10], [3, 8, I10]]), // [Ipotesi]
+        fase3: rm(12, [[3, 10], [3, 10], [3, 9, I10], [3, 9, I10], [3, 8, I10b], [3, 8, I10b]]), // come l'hip thrust, carico che sale [Ipotesi]
       },
       recupero: tutte(90),
     },
@@ -69,7 +81,7 @@ const SEDUTA_A: SessioneModello = {
       recupero: tutte(90),
     },
     { id: 'A10', parte: 'glutei', esercizio: tutte('abductor'), righe: tutte(sei({ s: 3, r: 12, rm: 14 })), recupero: tutte(60), ripMax: 15 },
-    alta('A5', 'lat_larga', 3, 10, 12, 90),
+    altaGradini('A5', 'lat_larga', 3, 10, 90),
     alta('A11', 'push_down_corda', 2, 10, 12, 60),
     alta('A8', 'crunch_cavo', 3, 15, 20, 60),
   ],
@@ -80,16 +92,19 @@ const SEDUTA_B: SessioneModello = {
   nome: 'Seduta B',
   etichetta: 'Hip thrust leggero · glutei e parte alta',
   voci: [
-    // Tutte le stazioni hanno le stesse serie: nel circuito ogni giro è completo.
+    // Tutte le stazioni hanno le stesse serie: nel circuito ogni giro è completo. I giri restano 3 in ogni settimana:
+    // si progredisce con le ripetizioni, così il circuito non si allunga e non toglie recupero ad A e C [Ipotesi].
+    // Lat e spinte hanno lo stesso carico di A e C: qui le ripetizioni restano 10 e il carico sale con quelle sedute.
     // Hip thrust con carico più basso della A: da 15 RM invece che da 10-12 RM [Ipotesi].
-    { id: 'B8', parte: 'glutei', esercizio: tutte('hip_thrust'), righe: tutte(sei({ s: 3, r: 12, rm: 15 })), recupero: tutte(90), leggero: true },
+    { id: 'B8', parte: 'glutei', esercizio: tutte('hip_thrust'), righe: tutte(crescenti(3, 12, 1, 15)), recupero: tutte(90), leggero: true },
     // RDL con manubri: il bilanciere resta montato per l'hip thrust. Carico leggero, da 15 RM [Ipotesi].
-    { id: 'B11', parte: 'glutei', esercizio: tutte('stacco_rumeno_manubri'), righe: tutte(sei({ s: 3, r: 12, rm: 15 })), recupero: tutte(90) },
+    { id: 'B11', parte: 'glutei', esercizio: tutte('stacco_rumeno_manubri'), righe: tutte(gradini(3, 12, 15)), recupero: tutte(90), ripMax: 14 },
     { id: 'B9', parte: 'glutei', esercizio: tutte('clam_shell'), righe: { fase1: max(3, 22), fase2: max(3, 22), fase3: max(3, 17) }, recupero: tutte(60) },
     alta('B10', 'lat_larga', 3, 10, 12, 90),
     alta('B5', 'spinte_manubri_seduto', 3, 10, 12, 90),
-    alta('B6', 'chest_press', 3, 10, 12, 90),
-    alta('B7', 'plank', 3, 45, 60, 60),
+    altaGradini('B6', 'chest_press', 3, 10, 90),
+    // Plank in secondi: +5″ ogni due settimane, la Fase 2 riparte da 50″ e la Fase 3 resta a 60″.
+    { ...alta('B7', 'plank', 3, 45, 60, 60), righe: { fase1: crescenti(3, 45, 5), fase2: crescenti(3, 50, 5), fase3: sei({ s: 3, r: 60 }) } },
   ],
 };
 
@@ -102,7 +117,7 @@ const SEDUTA_C: SessioneModello = {
     {
       id: 'C11', parte: 'glutei', esercizio: tutte('squat_bulgaro'),
       righe: {
-        fase1: sei({ s: 3, r: 12, rm: 13 }),
+        fase1: crescenti(3, 12, 1, 15), // da 15 RM (il libro dice 12/15): c'è margine per salire a 14 ripetizioni
         fase2: rm(14, [[3, 12], [3, 12], [4, 12], [3, 10, I15], [3, 10, I15], [4, 10, I15]]), // [Ipotesi]
         fase3: rm(12, [[3, 10], [4, 10], [3, 8, I15], [4, 8, I15], [3, 6, I15b], [4, 6, I15b]]),
       },
@@ -113,18 +128,21 @@ const SEDUTA_C: SessioneModello = {
       righe: {
         fase1: sei({ s: 3, r: 10, rm: 12 }),
         fase2: rm(14, [[3, 12], [3, 12], [4, 12], [3, 10, I15], [3, 10, I15], [4, 10, I15]]),
-        fase3: max(2, 15),
+        fase3: max(3, 15), // il libro ne ha 2; 3 come scelto dall'utente
       },
       recupero: tutte(90),
     },
     { id: 'C12', parte: 'glutei', esercizio: tutte('adductor'), righe: tutte(sei({ s: 3, r: 12, rm: 14 })), recupero: tutte(60), ripMax: 15 },
-    alta('C13', 'spinte_manubri_seduto', 3, 10, 12, 90),
+    altaGradini('C13', 'spinte_manubri_seduto', 3, 10, 90),
     alta('C14', 'curl_manubri', 2, 12, 15, 60),
     alta('C15', 'knee_tuck', 3, 12, 15, 60),
   ],
 };
 
 export const SEDUTE: SessioneModello[] = [SEDUTA_A, SEDUTA_B, SEDUTA_C];
+
+/** Settimana fissa, scelta dall'utente il 20/12/2026: A e C in sala pesi, B in circuito PHA. */
+export const GIORNO_PHA = 'B';
 
 export function sessione(giorno: 'A' | 'B' | 'C'): SessioneModello {
   return SEDUTE.find((s) => s.giorno === giorno)!;

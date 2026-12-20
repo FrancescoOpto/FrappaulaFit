@@ -65,7 +65,7 @@ export function caricoPiano(rm1: number | undefined, riga: Riga, passo: number):
   if (riga.pct !== undefined) return arrotonda(rm1 * riga.pct, passo);
   const base = rm1 * percentualeRM(riga.rm ?? riga.r + 2) * (1 + (riga.inc ?? 0));
   // Gli aumenti cumulativi del libro ("+10/15 %") non superano mai il carico da (rip + 1) RM: una ripetizione di riserva. [Ipotesi]
-  const tetto = riga.max ? Infinity : rm1 * percentualeRM(riga.r + 1);
+  const tetto = riga.max || !riga.inc ? Infinity : rm1 * percentualeRM(riga.r + 1);
   return arrotonda(Math.min(base, tetto), passo);
 }
 
@@ -101,8 +101,6 @@ export function prescrivi(voce: Voce, s: Pick<Seduta, 'fase' | 'faseRif' | 'riga
   const def = ESERCIZI_PER_ID[id];
   const riga = rigaDi(voce, s);
   const grave = pesante(voce, s.faseRif, def);
-  // Dimagrimento: una serie in meno su parte alta e glutei complementari, mai sui pesanti (minimo 2).
-  const serie = c.obiettivo === 'definizione' && !grave ? Math.min(riga.s, Math.max(2, riga.s - 1)) : riga.s;
   const senzaCarico = !haCarico(id);
   const t = c.test[id];
   const kgPiano = senzaCarico ? undefined : caricoPiano(t?.rm1, riga, c.passo);
@@ -114,7 +112,8 @@ export function prescrivi(voce: Voce, s: Pick<Seduta, 'fase' | 'faseRif' | 'riga
   }
   return {
     esercizio_id: id,
-    serie,
+    // Le serie sono sempre quelle del programma, con qualsiasi obiettivo (chiesto dall'utente il 20/12/2026).
+    serie: riga.s,
     rip: riga.r,
     max: Boolean(riga.max),
     kg,

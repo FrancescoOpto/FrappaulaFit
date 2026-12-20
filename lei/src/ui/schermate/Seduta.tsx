@@ -9,7 +9,6 @@ import {
   aggiornaSerie,
   annullaSeduta,
   avviabile,
-  cambiaModo,
   completaSeduta,
   impostazioni,
   inAnteprima,
@@ -305,7 +304,6 @@ function RigaVoce({ s, v, aperto, onApri, onSostituisci, onGiudizio, onPrima, on
           <div class="dettaglio">
             {!v.circuito ? <span>recupero {recuperoTesto(v.p.recupero)}</span> : null}
             {dettaglio ? <span>{dettaglio}</span> : null}
-            {v.tolte ? <span>{v.tolte} serie in meno per il tempo</span> : null}
             {rv ? <span>{fatte}/{rv.serie.length} fatte</span> : null}
           </div>
         </div>
@@ -472,13 +470,12 @@ export function Seduta({ id }: { id: string }) {
   const [congratulazioni, setCongratulazioni] = useState(false);
   const [apertoScelto, setApertoScelto] = useState<string | null>(null);
   const [campi, setCampi] = useState<Campi | null>(null);
-  const [modoScelto, setModoScelto] = useState<ModoSeduta | null>(null);
   const [cambioTest, setCambioTest] = useState<{ voce: string; id: string } | null>(null);
   const [tutta, setTutta] = useState(false);
   if (!s || !pr) return <div class="pagina"><Testata /><p class="muto">Seduta non trovata.</p></div>;
 
   const reg = registroDi(s.id);
-  const modo: ModoSeduta = reg?.modo ?? modoScelto ?? modoDi(s);
+  const modo: ModoSeduta = modoDi(s);
   const piano = pianoDi(s, modo);
   const info = infoSettimana(pr, s);
   const puoIniziare = avviabile(s);
@@ -548,7 +545,6 @@ export function Seduta({ id }: { id: string }) {
   const corr = piano.stazioni.length ? stazioneCorrente(piano.stazioni, reg?.voci, piano.giri) : undefined;
   const modoCircuito = s.stato === 'in_corso' && apertoId === null && Boolean(corr);
   const tuttoFatto = Boolean(reg) && piano.voci.every((v) => completa(v.voce.id));
-  const nessunaFatta = !reg || Object.values(reg.voci).every((v) => v.serie.every((x) => !x.fatta));
 
   const valori = (vid: string, n: number) => {
     const mie = campi && campi.voce === vid && campi.n === n;
@@ -637,16 +633,7 @@ export function Seduta({ id }: { id: string }) {
       {s.fase === 'scarico' ? <Avviso tipo="info">Scarico: metà delle serie, carichi della prima settimana della fase appena finita.</Avviso> : null}
       {s.stato === 'completata' ? <Avviso tipo="info">Seduta completata. Puoi riaprirla per correggere i dati, o annullarla per cancellarla.</Avviso> : null}
 
-      {s.stato !== 'completata' && (s.stato === 'futura' || nessunaFatta) ? (
-        <div class="carta compatta" style="gap:8px">
-          <div class="campo">
-            <label>Come la fai oggi?</label>
-            <Scelte valori={['classica', 'pha'] as ModoSeduta[]} valore={modo} onCambia={async (m) => { setModoScelto(m); setCampi(null); setApertoScelto(null); if (reg) await cambiaModo(s.id, m); }} etichette={{ classica: 'Classica', pha: 'Circuito PHA' }} />
-            <p class="piccolo">{modo === 'pha' ? 'Circuito che alterna glutei e parte alta, con transizioni brevi. Stacco e hip thrust pesante, se ci sono, si fanno prima a serie normali. Più veloce e più faticosa sul fiato.' : 'Tutti gli esercizi a serie normali con i recuperi del libro.'}</p>
-          </div>
-          {piano.tolte ? <p class="piccolo">Per stare nei {impostazioni.value.T}′ la parte alta ha {piano.tolte} serie in meno (cambia il tetto in Impostazioni o usa il circuito).</p> : null}
-        </div>
-      ) : null}
+      {modo === 'pha' && s.stato === 'futura' ? <p class="piccolo">Circuito che alterna glutei e parte alta, con transizioni brevi: un giro = una serie di ogni stazione.</p> : null}
 
       {s.stato === 'futura' ? (
         <button class="bottone primario pieno" disabled={!puoIniziare} onClick={() => void iniziaSeduta(s.id, modo)}>{anteprima ? (prova ? 'Inizia fuori ordine (prova)' : 'Inizia (dopo le precedenti)') : 'Inizia la seduta'}</button>
