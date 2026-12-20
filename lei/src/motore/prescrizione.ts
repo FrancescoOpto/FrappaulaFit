@@ -49,12 +49,13 @@ export function esercizioDi(voce: Voce, faseRif: Seduta['faseRif'], sostituzioni
 /** Riga della settimana. Scarico: la prima settimana della fase finita con metà delle serie (minimo 2) [Ipotesi]. */
 export function rigaDi(voce: Voce, s: Pick<Seduta, 'fase' | 'faseRif' | 'riga'>): Riga {
   const tab = voce.righe[s.faseRif];
-  if (s.fase === 'scarico') return { ...tab[0], s: Math.max(2, Math.floor(tab[0].s / 2)) };
+  if (s.fase === 'scarico') return { ...tab[0], s: Math.min(tab[0].s, Math.max(2, Math.floor(tab[0].s / 2))) };
   return tab[Math.min(Math.max(s.riga, 1), tab.length) - 1];
 }
 
-/** Esercizio "pesante": fondamentale o con recupero di 2′ o più. In modalità PHA resta a serie normali. */
+/** Esercizio "pesante": fondamentale o con recupero di 2′ o più. In modalità PHA resta a serie normali (non le voci leggere). */
 export function pesante(voce: Voce, faseRif: Seduta['faseRif'], def?: Esercizio): boolean {
+  if (voce.leggero) return false;
   return Boolean(def?.fondamentale) || voce.recupero[faseRif] >= 120;
 }
 
@@ -101,7 +102,7 @@ export function prescrivi(voce: Voce, s: Pick<Seduta, 'fase' | 'faseRif' | 'riga
   const riga = rigaDi(voce, s);
   const grave = pesante(voce, s.faseRif, def);
   // Dimagrimento: una serie in meno su parte alta e glutei complementari, mai sui pesanti (minimo 2).
-  const serie = c.obiettivo === 'definizione' && !grave ? Math.max(2, riga.s - 1) : riga.s;
+  const serie = c.obiettivo === 'definizione' && !grave ? Math.min(riga.s, Math.max(2, riga.s - 1)) : riga.s;
   const senzaCarico = !haCarico(id);
   const t = c.test[id];
   const kgPiano = senzaCarico ? undefined : caricoPiano(t?.rm1, riga, c.passo);

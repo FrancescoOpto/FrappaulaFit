@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { Gruppo, IconaId } from '../../tipi';
 import { esercizio as trovaEsercizio } from '../../data/esercizi';
 import type { Esercizio } from '../../tipi';
@@ -5,6 +6,7 @@ import type { Esercizio } from '../../tipi';
 // Pittogrammi degli esercizi (SPEC_PIANIFICATORE v2 §11c): SVG nostri, monocromatici (currentColor), viewBox 24×24,
 // a tratto (1,75, estremi arrotondati), una sagoma per schema di movimento. Nessuna immagine scaricata.
 // Se un esercizio non ha `icona` si usa quella del gruppo; se manca anche quella, resta lo spazio vuoto.
+// Dal 20/12/2026 sono solo la riserva: si vedono le figure 3D di public/figure (generate da strumenti/figure).
 
 /** Contenuto SVG (dentro il viewBox 24×24) per ogni schema di movimento. */
 export const ICONE: Record<IconaId, string> = {
@@ -62,13 +64,44 @@ export function iconaDi(def: Pick<Esercizio, 'icona' | 'gruppo'> | undefined): I
   return def.icona ?? ICONA_GRUPPO[def.gruppo];
 }
 
-/** Pittogramma dell'esercizio: 36 px in seduta, 30 px negli elenchi (`piccola`). Spazio riservato se manca. */
-export function IconaEsercizio({ id, def, piccola, classe }: { id?: string; def?: Pick<Esercizio, 'icona' | 'gruppo'>; piccola?: boolean; classe?: string }) {
+/** Figura dell'esercizio: 1 = partenza, 2 = arrivo del movimento. */
+export function urlFigura(id: string, quale: 1 | 2): string {
+  return `${import.meta.env.BASE_URL}figure/${id}-${quale}.webp`;
+}
+
+/** Esercizi che si tengono fermi: una figura sola. */
+export const FIGURA_UNICA = new Set(['plank']);
+
+/** Esercizi più riconoscibili dalla posizione di partenza: è quella mostrata negli elenchi. */
+const MOSTRA_PARTENZA = new Set(['stacco', 'hip_thrust_1gamba', 'push_down_corda', 'push_down_barra', 'crunch_cavo', 'plank']);
+
+/** Partenza e arrivo affiancati, nella scheda dell'esercizio. */
+export function FigureEsercizio({ id, nome }: { id: string; nome: string }) {
+  const [errore, setErrore] = useState(false);
+  if (errore) return null;
+  const una = FIGURA_UNICA.has(id);
+  return (
+    <div class={`figure-esercizio ${una ? 'una' : ''}`}>
+      {(una ? [1] as const : [1, 2] as const).map((n) => (
+        <figure key={id + n}>
+          <img src={urlFigura(id, n)} width={480} height={480} alt={`${nome}: ${una ? 'posizione' : n === 1 ? 'partenza' : 'arrivo'}`} onError={() => setErrore(true)} />
+          <figcaption>{una ? 'Posizione da tenere' : n === 1 ? 'Partenza' : 'Arrivo'}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+/** Figura dell'esercizio negli elenchi (più piccola con `piccola`); se non si carica, il pittogramma. */
+export function IconaEsercizio({ id, def, piccola, classe }: { id?: string; def?: Pick<Esercizio, 'id' | 'icona' | 'gruppo'>; piccola?: boolean; classe?: string }) {
   const d = def ?? (id ? trovaEsercizio(id) : undefined);
   const icona = iconaDi(d);
+  const [errore, setErrore] = useState<string | null>(null);
   return (
     <span class={`icona-esercizio ${piccola ? 'piccola' : ''} ${classe ?? ''}`} aria-hidden="true">
-      {icona ? (
+      {d && errore !== d.id ? (
+        <img src={urlFigura(d.id, MOSTRA_PARTENZA.has(d.id) ? 1 : 2)} width={480} height={480} alt="" decoding="async" onError={() => setErrore(d.id)} />
+      ) : icona ? (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" dangerouslySetInnerHTML={{ __html: ICONE[icona] }} />
       ) : null}
     </span>

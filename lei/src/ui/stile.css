@@ -2,6 +2,55 @@
    nessun gradiente, nessuna emoji, icone a tratto. Tema scuro o chiaro e accento per profilo (§12c):
    <html data-tema="scuro|chiaro" data-profilo="M|F">. Tutti i colori passano da queste variabili. */
 
+/* Caratteri dentro l’app: niente da scaricare da altri siti, l’impaginazione è la stessa anche senza rete. */
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2');
+}
+
 :root {
   color-scheme: dark;
   --sfondo: #0e0f11;
@@ -34,6 +83,12 @@
   --errore-sfondo: rgba(217, 43, 51, 0.12);
   --errore-bordo: rgba(217, 43, 51, 0.5);
   --raggio: 14px;
+  /* Bordi dell’iPhone (orologio in alto, barra in basso) e altezza del menu: le barre fisse si appoggiano qui. */
+  --bordo-alto: env(safe-area-inset-top, 0px);
+  --bordo-basso: env(safe-area-inset-bottom, 0px);
+  --menu: 62px;
+  --figura-alto: #40364a;
+  --figura-basso: #27222d;
   --raggio-grande: 18px;
   --font: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-titolo: 'Barlow Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
@@ -50,6 +105,8 @@
 /* Tema chiaro (§12c): palette chiara; uomo con arancione più scuro per il contrasto. */
 :root[data-tema='chiaro'] {
   color-scheme: light;
+  --figura-alto: #fdf1f6;
+  --figura-basso: #ecdfe8;
   --sfondo: #f4f4f2;
   --carta: #fff;
   --carta2: #eeeef0;
@@ -99,11 +156,18 @@ body {
   font-family: var(--font);
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 
-body {
-  padding-bottom: env(safe-area-inset-bottom);
+/* Fascia dietro l’orologio dell’iPhone: il contenuto che scorre non ci passa sotto. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--bordo-alto);
+  background: var(--sfondo);
+  z-index: 25;
 }
 
 a {
@@ -120,9 +184,10 @@ textarea {
 }
 
 #app {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 .pagina {
@@ -130,7 +195,7 @@ textarea {
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
-  padding: 12px 16px 170px;
+  padding: calc(12px + var(--bordo-alto)) 16px calc(var(--menu) + var(--bordo-basso) + 124px);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -143,6 +208,7 @@ textarea {
   justify-content: space-between;
   align-items: center;
   min-height: 44px;
+  gap: 10px;
 }
 
 .testata .indietro {
@@ -153,7 +219,7 @@ textarea {
   background: none;
   border: 0;
   padding: 8px 8px 8px 0;
-  font-size: 15px;
+  font-size: 16px;
   cursor: pointer;
   min-height: 44px;
 }
@@ -176,11 +242,12 @@ textarea {
 
 .sopratitolo,
 .eyebrow {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.1em;
   color: var(--testo2);
   text-transform: uppercase;
+  line-height: 1.3;
 }
 
 .eyebrow.accento {
@@ -210,7 +277,7 @@ h2 {
 }
 
 h3 {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   margin: 0;
 }
@@ -222,12 +289,13 @@ p {
 
 .muto {
   color: var(--testo2);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .piccolo {
-  font-size: 13px;
+  font-size: 15.5px;
   color: var(--testo2);
+  line-height: 1.4;
 }
 
 .pastiglia {
@@ -235,9 +303,9 @@ p {
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   border: 1px solid var(--accento);
   color: var(--accento);
@@ -320,9 +388,10 @@ p {
   background: var(--carta2);
   color: var(--testo);
   font-weight: 600;
-  font-size: 16px;
+  font-size: 17px;
   cursor: pointer;
   user-select: none;
+  line-height: 1.2;
 }
 
 .bottone:disabled {
@@ -347,9 +416,9 @@ p {
 }
 
 .bottone.piccolo {
-  min-height: 36px;
+  min-height: 42px;
   padding: 0 12px;
-  font-size: 14px;
+  font-size: 15.5px;
   border-radius: 10px;
 }
 
@@ -384,9 +453,9 @@ p {
 /* Etichetta del tipo di esercizio: solo testo (SPEC §11c). */
 .badge {
   display: inline-block;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--testo3);
@@ -413,7 +482,7 @@ p {
 
 .campo label,
 .etichetta {
-  font-size: 13px;
+  font-size: 15.5px;
   color: var(--testo2);
   font-weight: 600;
 }
@@ -523,35 +592,39 @@ input[type='radio'] {
 
 /* Controllo − / valore / + compatto per peso e ripetizioni in seduta. */
 .controllo {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   border: 1px solid var(--bordo);
   border-radius: 12px;
   background: var(--carta2);
   overflow: hidden;
+  min-width: 0;
 }
 
 .controllo button {
   width: 44px;
-  height: 44px;
+  height: 50px;
   border: 0;
   background: transparent;
   color: var(--testo);
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 600;
   cursor: pointer;
+  flex: none;
 }
 
 .controllo input[type='number'] {
-  width: 68px;
-  min-height: 44px;
+  width: 100%;
+  min-height: 50px;
   border: 0;
   border-radius: 0;
   background: transparent;
   padding: 0;
   font-family: var(--font-titolo);
-  font-size: 22px;
+  font-size: 27px;
   font-weight: 700;
+  min-width: 0;
+  flex: 1;
 }
 
 .controllo input[type='number']::-webkit-outer-spin-button,
@@ -566,9 +639,8 @@ input[type='radio'] {
 }
 
 .controllo .unita {
-  font-size: 12px;
+  font-size: 15px;
   color: var(--testo3);
-  padding-right: 8px;
 }
 
 /* ---------- Progresso ---------- */
@@ -598,16 +670,16 @@ input[type='radio'] {
 
 .griglia-cicli .riga-ciclo {
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 52px 1fr;
   align-items: center;
   gap: 8px;
 }
 
 .griglia-cicli .etichetta-ciclo {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--testo3);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
@@ -622,13 +694,13 @@ input[type='radio'] {
 }
 
 .cella-seduta {
-  height: 40px;
+  height: 44px;
   border-radius: 9px;
   border: 1px solid var(--filo);
   background: var(--carta);
   color: var(--testo3);
   font-family: var(--font-titolo);
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 700;
   cursor: pointer;
   display: flex;
@@ -688,7 +760,7 @@ input[type='radio'] {
 }
 
 .prossima-seduta .meta {
-  font-size: 14px;
+  font-size: 16.5px;
   color: var(--accento-testo);
   opacity: 0.8;
 }
@@ -719,12 +791,12 @@ input[type='radio'] {
 
 .seduta-riga .nome-seduta {
   font-weight: 600;
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .spunta {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 1.5px solid var(--bordo);
   display: inline-flex;
@@ -768,63 +840,158 @@ input[type='radio'] {
 .gruppo-blocco {
   display: flex;
   flex-direction: column;
+  gap: 10px;
 }
 
 .gruppo-blocco .gruppo-testata {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 6px 0 8px;
-  border-bottom: 1px solid var(--filo);
+  padding: 6px 2px 0;
+}
+
+.gruppo-esercizio {
+  background: var(--carta);
+  border: 1px solid var(--filo);
+  border-radius: var(--raggio-grande);
+  padding: 12px;
+  scroll-margin-top: calc(12px + var(--bordo-alto));
+}
+
+.gruppo-esercizio.aperto {
+  border-color: var(--accento);
 }
 
 .esercizio-riga {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-top: 1px solid var(--filo);
+  gap: 14px;
+  padding: 0;
   cursor: pointer;
 }
 
-.gruppo-blocco .esercizio-riga:first-of-type {
-  border-top: 0;
-}
-
 .esercizio-riga .nome {
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 600;
   line-height: 1.2;
+}
+
+/* Serie, ripetizioni e carico: la riga che si legge da lontano. */
+.prescrizione {
+  font-family: var(--font-titolo);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.prescrizione .kg {
+  color: var(--accento2);
+}
+
+.prescrizione .kg.manca {
+  font-family: var(--font);
+  font-size: 15.5px;
+  font-weight: 500;
+  color: var(--testo2);
 }
 
 .esercizio-riga .dettaglio {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 2px 7px;
+  font-size: 15.5px;
   color: var(--testo2);
-  margin-top: 3px;
+  margin-top: 2px;
   flex-wrap: wrap;
+  line-height: 1.35;
 }
 
 .icona-esercizio {
-  width: 36px;
-  height: 36px;
+  width: 84px;
+  height: 84px;
   flex-shrink: 0;
   color: var(--testo2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border-radius: 14px;
+  background: linear-gradient(165deg, var(--figura-alto), var(--figura-basso));
+  overflow: hidden;
 }
 
 .icona-esercizio.piccola {
-  width: 30px;
-  height: 30px;
+  width: 60px;
+  height: 60px;
+  border-radius: 11px;
 }
 
 .icona-esercizio svg {
+  width: 50%;
+  height: 50%;
+}
+
+.icona-esercizio img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
+}
+
+.esercizio-riga .dettaglio span:not(:last-child)::after {
+  content: ' ·';
+}
+
+.griglia2 .bottone.piccolo {
+  padding: 0 8px;
+  gap: 4px;
+}
+
+/* Scheda: partenza e arrivo del movimento. */
+.figure-esercizio {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.figure-esercizio.una {
+  grid-template-columns: 1fr;
+}
+
+.figure-esercizio figure {
+  margin: 0;
+  border-radius: var(--raggio-grande);
+  background: linear-gradient(165deg, var(--figura-alto), var(--figura-basso));
+  padding: 6px 6px 10px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--testo2);
+}
+
+.figure-esercizio img {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  margin: 0 auto 2px;
+}
+
+/* Anteprima degli esercizi nella "Prossima seduta". */
+.striscia-figure {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.striscia-figure .icona-esercizio {
+  width: auto;
+  height: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  border-radius: 10px;
 }
 
 .esercizio-riga.aperto .icona-esercizio,
@@ -832,22 +999,19 @@ input[type='radio'] {
   color: var(--testo);
 }
 
-.esercizio-riga.aperto .icona-esercizio {
-  color: var(--accento);
-}
-
 /* Serie dentro l'esercizio espanso. */
 .serie-lista {
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--filo);
+  margin-top: 12px;
 }
 
 .serie-inline {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
+  min-height: 54px;
   padding: 6px 0;
   border-bottom: 1px solid var(--filo);
 }
@@ -857,15 +1021,15 @@ input[type='radio'] {
 }
 
 .serie-inline .cerchio {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 1.5px solid var(--bordo);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 15.5px;
   font-weight: 700;
   color: var(--testo3);
 }
@@ -888,7 +1052,7 @@ input[type='radio'] {
 
 .serie-inline .valore {
   font-family: var(--font-titolo);
-  font-size: 20px;
+  font-size: 25px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -903,13 +1067,34 @@ input[type='radio'] {
 }
 
 .serie-inline.corrente {
-  padding: 8px 0;
+  padding: 10px 0 12px;
+  flex-wrap: wrap;
 }
 
-.serie-inline .controlli {
-  display: flex;
+.serie-inline .controlli,
+.stazione .controlli {
+  display: grid;
   gap: 8px;
-  flex-wrap: wrap;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+.giudizio {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.giudizio .domanda {
+  grid-column: 1 / -1;
+  font-size: 15.5px;
+  color: var(--accento2);
+}
+
+.giudizio .bottone {
+  padding: 0 4px;
 }
 
 /* Riga serie della scheda esercizio (griglia con campi). */
@@ -935,7 +1120,7 @@ input[type='radio'] {
 }
 
 .serie-riga .prev {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--testo3);
   text-align: center;
   margin-top: 2px;
@@ -946,7 +1131,7 @@ input[type='radio'] {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 60px;
+  bottom: calc(var(--menu) + var(--bordo-basso));
   z-index: 20;
   background: var(--barra-sfondo);
   border-top: 1px solid var(--filo);
@@ -993,9 +1178,9 @@ input[type='radio'] {
 }
 
 .barra-seduta .azioni-timer button {
-  min-height: 32px;
+  min-height: 38px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: 15px;
   border-radius: 8px;
   border: 1px solid var(--bordo);
   background: transparent;
@@ -1008,7 +1193,7 @@ input[type='radio'] {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 60px;
+  bottom: calc(var(--menu) + var(--bordo-basso) + 8px);
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -1076,9 +1261,10 @@ input[type='radio'] {
   border-top: 1px solid var(--filo);
   display: flex;
   justify-content: space-around;
-  padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+  padding: 6px 0 var(--bordo-basso);
   z-index: 10;
   backdrop-filter: blur(8px);
+  height: calc(var(--menu) + var(--bordo-basso));
 }
 
 .nav a {
@@ -1087,9 +1273,9 @@ input[type='radio'] {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   color: var(--testo3);
   padding: 4px 0;
   min-height: 44px;
@@ -1112,7 +1298,7 @@ input[type='radio'] {
   color: var(--avviso-testo);
   border-radius: 12px;
   padding: 10px 12px;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.4;
 }
 
@@ -1154,7 +1340,7 @@ input[type='radio'] {
 }
 
 .stat .nome {
-  font-size: 12px;
+  font-size: 14.5px;
   color: var(--testo2);
   margin-top: 4px;
 }
@@ -1162,7 +1348,7 @@ input[type='radio'] {
 .tabella {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .tabella th,
@@ -1175,9 +1361,9 @@ input[type='radio'] {
 .tabella th {
   color: var(--testo2);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 14px;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
 }
 
 .tabella td.num {
@@ -1220,11 +1406,11 @@ input[type='radio'] {
 .modale {
   width: 100%;
   max-width: 560px;
-  max-height: 85vh;
+  max-height: 85dvh;
   overflow: auto;
   background: var(--carta);
   border-radius: 20px 20px 0 0;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  padding: 18px 16px calc(18px + var(--bordo-basso));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1237,7 +1423,7 @@ input[type='radio'] {
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--carta2);
-  font-size: 13px;
+  font-size: 15.5px;
   color: var(--testo2);
 }
 
@@ -1307,20 +1493,21 @@ input[type='radio'] {
 .stazione {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 10px 0;
   border-top: 1px solid var(--filo);
+  flex-wrap: wrap;
 }
 
 .stazione .numero {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
   border: 1.5px solid var(--testo3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 15.5px;
   flex: none;
 }
 
@@ -1337,6 +1524,8 @@ input[type='radio'] {
 
 .stazione .nome {
   font-weight: 600;
+  font-size: 18px;
+  line-height: 1.2;
 }
 
 .stazione.fatta .nome {
@@ -1377,7 +1566,24 @@ input[type='radio'] {
 }
 
 .scelta-profilo .testo {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--testo2);
   line-height: 1.35;
+}
+
+/* Schermi stretti (iPhone SE e simili): figure un po’ più piccole, i testi restano grandi. */
+@media (max-width: 350px) {
+  .icona-esercizio {
+    width: 68px;
+    height: 68px;
+  }
+
+  .icona-esercizio.piccola {
+    width: 50px;
+    height: 50px;
+  }
+
+  .controllo button {
+    width: 38px;
+  }
 }

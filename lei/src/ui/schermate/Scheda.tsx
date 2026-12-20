@@ -4,7 +4,7 @@ import { NOMI_FASI } from '../../data/programma';
 import { caricoPiano, percentualeRM } from '../../motore/prescrizione';
 import { aggiornaNota, contesto, impostazioni, pianoDi, programma, registroDi, registroPrecedente, ripristinaCaricoPiano, sedutaPerId, stato } from '../../store/stato';
 import { Avviso, Badge, Testata, formatoData, formatoKg, recuperoTesto } from '../componenti/comuni';
-import { IconaEsercizio } from '../componenti/IconaEsercizio';
+import { FigureEsercizio } from '../componenti/IconaEsercizio';
 import { infoSettimana } from '../etichette';
 
 // Scheda di un esercizio nella seduta: cosa fare oggi, come progredisce la fase, carico scelto, note, volta scorsa.
@@ -39,10 +39,11 @@ export function Scheda({ sedutaId, voceId }: { sedutaId: string; voceId: string 
 
   return (
     <div class="pagina">
-      <Testata sopratitolo={`${s.nome} · ${infoSettimana(pr, s).testata}`} accento />
+      <Testata />
       <div class="colonna" style="gap:8px">
+        <div class="eyebrow accento">{s.nome} · {infoSettimana(pr, s).testata}</div>
+        <FigureEsercizio key={id} id={id} nome={def?.nome ?? id} />
         <div class="riga" style="gap:10px">
-          <IconaEsercizio def={def} />
           <div class="riga" style="gap:8px">
             <Badge testo={def?.fondamentale ? 'Fondamentale' : def?.movimento ? NOMI_MOVIMENTI[def.movimento] : NOMI_GRUPPI[def?.gruppo ?? 'glutei']} accento={def?.fondamentale} />
           </div>

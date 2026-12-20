@@ -1,4 +1,4 @@
-import type { CaricoCorrente, ModoSeduta, RegistroVoce, Seduta, Voce } from '../tipi';
+import type { CaricoCorrente, ModoSeduta, RegistroVoce, Riga, Seduta, Voce } from '../tipi';
 import { sessione } from '../data/programma';
 import { ESERCIZI_PER_ID, passoCarico } from '../data/esercizi';
 import { arrotonda } from './carichi';
@@ -77,12 +77,34 @@ export function ordinePha(voci: VocePiano[]): VocePiano[] {
 }
 
 /**
+ * Voci di una seduta già iniziata: quelle del suo registro. Se nel frattempo il programma è cambiato, un esercizio
+ * tolto resta visibile con le serie registrate e uno nuovo non compare a metà seduta.
+ */
+export function vociDaRegistro(s: Pick<Seduta, 'giorno' | 'faseRif'>, registro: Record<string, RegistroVoce>): Voce[] {
+  const modello = sessione(s.giorno).voci;
+  return Object.entries(registro).map(([id, rv]) => {
+    const nota = modello.find((v) => v.id === id);
+    if (nota) return nota;
+    const def = ESERCIZI_PER_ID[rv.esercizio_id];
+    const prima = rv.serie[0];
+    const righe: Riga[] = Array.from({ length: 6 }, () => ({ s: rv.serie.length, r: prima?.rip_prev ?? 10 }));
+    return {
+      id,
+      parte: def?.gruppo === 'glutei' ? 'glutei' : 'alta',
+      esercizio: { fase1: rv.esercizio_id, fase2: rv.esercizio_id, fase3: rv.esercizio_id },
+      righe: { fase1: righe, fase2: righe, fase3: righe },
+      recupero: { fase1: 90, fase2: 90, fase3: 90 },
+    };
+  });
+}
+
+/**
  * Piano della seduta. In classica, se la durata stimata supera il tetto T, la parte alta perde una serie alla volta
  * (dall'ultimo esercizio, mai sotto 2) finché rientra; i glutei del libro non si toccano. In PHA nessun taglio.
  */
-export function pianoSeduta(s: Pick<Seduta, 'giorno' | 'fase' | 'faseRif' | 'riga'>, c: Contesto, modo: ModoSeduta, T: number): PianoSeduta {
-  const modello = sessione(s.giorno);
-  let voci: VocePiano[] = modello.voci.map((voce) => {
+export function pianoSeduta(s: Pick<Seduta, 'giorno' | 'fase' | 'faseRif' | 'riga'>, c: Contesto, modo: ModoSeduta, T: number, registro?: Record<string, RegistroVoce>): PianoSeduta {
+  const modello = registro && s.fase !== 'test' ? vociDaRegistro(s, registro) : sessione(s.giorno).voci;
+  let voci: VocePiano[] = modello.filter((voce) => !voce.leggero || s.fase !== 'test').map((voce) => {
     const p = prescrivi(voce, s, c);
     return { voce, p, circuito: modo === 'pha' && s.fase !== 'test' && !p.pesante, tolte: 0 };
   });

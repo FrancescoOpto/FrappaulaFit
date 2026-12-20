@@ -40,6 +40,19 @@
         "--strictPort"
       ],
       "port": 5174
+    },
+    {
+      "name": "lei-prova",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:lei",
+        "--",
+        "--port",
+        "5175",
+        "--strictPort"
+      ],
+      "port": 5175
     }
   ]
 }

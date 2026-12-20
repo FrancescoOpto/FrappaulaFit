@@ -4,7 +4,7 @@ import { giorniDallUltimaSeduta, impostazioni, pianoDi, profilo, programma, pros
 import { SPIEGAZIONE_FASI } from '../../data/programma';
 import { sigla } from '../../motore/calendario';
 import { Avviso, formatoData } from '../componenti/comuni';
-import { Icona } from '../componenti/IconaEsercizio';
+import { Icona, IconaEsercizio } from '../componenti/IconaEsercizio';
 import { NOMI_OBIETTIVO, infoSettimana } from '../etichette';
 import { vai } from '../router';
 
@@ -92,7 +92,7 @@ export function Home() {
       {pr.note.slice(-1).map((n) => <Avviso tipo="info">{n.testo}</Avviso>)}
       {prossima?.fase === 'test' ? (
         <Avviso tipo="info">
-          Settimana di test: tre sedute per misurare i carichi. Squat, stacco e hip thrust con la stima del massimale (ripetizioni e carico di una prova pesante, consigliate 3–5); gli altri esercizi con una serie unica a cedimento tecnico. Da questi valori l'app calcola tutte le sedute.
+          Settimana di test: tre sedute per misurare i carichi. Stacco e hip thrust con la stima del massimale (ripetizioni e carico di una prova pesante, consigliate 3–5); gli altri esercizi con una serie unica a cedimento tecnico. Da questi valori l'app calcola tutte le sedute.
         </Avviso>
       ) : null}
       {nuovaFase && prossima && prossima.fase !== 'test' && prossima.fase !== 'scarico' ? <Avviso tipo="info"><b>Inizia una fase nuova.</b> {SPIEGAZIONE_FASI[prossima.fase]}</Avviso> : null}
@@ -104,6 +104,7 @@ export function Home() {
           <h2>{prossima.nome}</h2>
           <div class="meta">{prossima.etichetta}</div>
           {pianoProssima ? <div class="meta">{pianoProssima.voci.reduce((a, v) => a + v.p.serie, 0)} serie · circa {Math.round(pianoProssima.durataS / 60)} min · {pianoProssima.modo === 'pha' ? 'PHA' : 'classica'}</div> : <div class="meta">Seduta di test</div>}
+          <div class="striscia-figure" aria-hidden="true">{(pianoProssima ?? pianoDi(prossima)).voci.map((v) => <IconaEsercizio key={v.voce.id} id={v.p.esercizio_id} />)}</div>
           <button class="bottone scuro pieno" onClick={() => vai(`/seduta/${prossima.id}`)}>
             {prossima.stato === 'in_corso' ? 'Continua la seduta' : prossima.fase === 'test' ? 'Apri la seduta di test' : 'Apri la seduta'}
           </button>

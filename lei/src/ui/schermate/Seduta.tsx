@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { ModoSeduta, RegistroVoce, Seduta as TSeduta, SerieRegistrata } from '../../tipi';
-import { CARICO_MODO, ESERCIZI_PER_ID, NOMI_MOVIMENTI, alternative, esercizio as trovaEsercizio } from '../../data/esercizi';
+import type { Esercizio, ModoSeduta, RegistroVoce, Seduta as TSeduta, SerieRegistrata } from '../../tipi';
+import { CARICO_MODO, ESERCIZI, ESERCIZI_PER_ID, NOMI_GRUPPI, NOMI_MOVIMENTI, alternative, esercizio as trovaEsercizio } from '../../data/esercizi';
 import { sessione } from '../../data/programma';
 import { ripetizioniTest, rigaDi, tipoTest } from '../../motore/prescrizione';
 import { TEMPI_CIRCUITO, stazioneCorrente, type PianoSeduta, type VocePiano } from '../../motore/seduta';
@@ -64,6 +64,7 @@ function testoCarico(v: VocePiano): string {
 }
 
 function dettaglioCarico(v: VocePiano): string {
+  if (v.p.senzaCarico) return '';
   if (v.p.pct) return `${Math.round(v.p.pct * 100)} % del massimale`;
   if (v.p.max && v.p.rm) return `a cedimento, carico da circa ${v.p.rm} ripetizioni`;
   if (v.p.rm) return `carico da ${v.p.rm} RM`;
@@ -85,7 +86,31 @@ function Riscaldamento({ riferimento, passo }: { riferimento: number; passo: num
   );
 }
 
-function RigaTest({ s, voceId, esercizioId, nTest }: { s: TSeduta; voceId: string; esercizioId: string; nTest: 10 | 12 | 14 }) {
+/** Cambio dell'esercizio da testare: stesso movimento, poi gli altri dello stesso gruppo. Vale per tutto il programma. */
+function CambioTest({ s, voceId, attuale, usati, onChiudi }: { s: TSeduta; voceId: string; attuale: string; usati: string[]; onChiudi: () => void }) {
+  const voce = sessione(s.giorno).voci.find((v) => v.id === voceId)!;
+  const base = voce.esercizio[s.faseRif];
+  const def = trovaEsercizio(attuale);
+  const simili = alternative(attuale, usati);
+  const altri = ESERCIZI.filter((x) => x.id !== attuale && !usati.includes(x.id) && !simili.includes(x) && x.gruppo === def?.gruppo && x.id !== base);
+  const titoloAltri = def?.gruppo === 'glutei' ? 'Altri esercizi per i glutei' : `Altri esercizi · ${NOMI_GRUPPI[def?.gruppo ?? 'glutei']}`;
+  const bottone = (a: Esercizio, nota?: string) => (
+    <button class="bottone pieno" style="justify-content:space-between" onClick={async () => { await sostituisciEsercizio(s.id, voceId, a.id, true); onChiudi(); }}>
+      <span class="riga" style="gap:10px;text-align:left"><IconaEsercizio def={a} piccola /> {a.nome}</span>
+      {nota ? <span class="piccolo">{nota}</span> : null}
+    </button>
+  );
+  return (
+    <Modale titolo="Cambia esercizio" onChiudi={onChiudi}>
+      <p class="muto">Al posto di <b>{def?.nome}</b>. Il cambio vale per tutto il programma: il test e le sedute useranno l'esercizio che scegli.</p>
+      {attuale !== base && ESERCIZI_PER_ID[base] ? bottone(ESERCIZI_PER_ID[base], 'del programma') : null}
+      {simili.length ? <><div class="eyebrow">Stesso movimento</div>{simili.filter((a) => a.id !== base).map((a) => bottone(a))}</> : null}
+      {altri.length ? <><div class="eyebrow">{titoloAltri}</div>{altri.map((a) => bottone(a, a.movimento ? NOMI_MOVIMENTI[a.movimento] : undefined))}</> : null}
+    </Modale>
+  );
+}
+
+function RigaTest({ s, voceId, esercizioId, nTest, onCambia }: { s: TSeduta; voceId: string; esercizioId: string; nTest: 10 | 12 | 14; onCambia: () => void }) {
   const pr = programma.value!;
   const def = trovaEsercizio(esercizioId);
   const t = pr.test[esercizioId];
@@ -119,13 +144,16 @@ function RigaTest({ s, voceId, esercizioId, nTest }: { s: TSeduta; voceId: strin
         <span class={`spunta ${t ? 'fatta' : ''}`}>{t ? <Icona nome="spunta" dimensione={16} /> : null}</span>
         <IconaEsercizio def={def} />
         <div class="cresce">
-          <div style="font-size:17px;font-weight:600">{def?.nome ?? esercizioId}</div>
+          <div style="font-size:19px;font-weight:600;line-height:1.2">{def?.nome ?? esercizioId}</div>
           <div class="piccolo" style="margin-top:3px">
             {t ? (t.modo === 'stima' ? `massimale ${formatoKg(t.rm1)} (${t.rip} × ${t.kg}${t.rir ? ` + ${t.rir} di riserva` : ''})` : `${t.rip} RM a ${formatoKg(t.kg)}`) : stima ? 'stima del massimale' : `serie unica a ${nTest} RM`}
           </div>
         </div>
         {t && !aperta ? <button class="bottone piccolo" onClick={() => setAperta(true)}>Modifica</button> : null}
       </div>
+      {s.stato !== 'completata' ? (
+        <button class="bottone fantasma piccolo" style="align-self:flex-start" onClick={onCambia}><Icona nome="scambia" dimensione={16} /> Non va bene? Cambia esercizio</button>
+      ) : null}
       {aperta && s.stato !== 'completata' ? (
         <div class="carta compatta" style="background:var(--carta2);gap:10px">
           {stima ? (
@@ -218,14 +246,14 @@ function SerieEspanse({ s, v, rv, campi, setCampi, onGiudizio }: { s: TSeduta; v
       {rv.serie.map((x) => {
         if (x.fatta) {
           return (
-            <div class="serie-inline fatta">
+            <div class="serie-inline fatta" style="flex-wrap:wrap">
               <button type="button" class="cerchio" aria-label={`Serie ${x.n} fatta: tocca per riaprirla`} onClick={() => void aggiornaSerie(s.id, v.voce.id, x.n, { fatta: false })}><Icona nome="spunta" dimensione={14} /></button>
               <span class="valore">{conKg ? `${formatoKg(x.kg ?? x.kg_prev)} × ` : ''}{x.rip ?? x.rip_prev}{v.p.secondi ? '″' : ''}</span>
               {x.n === ultima && ESERCIZI_PER_ID[rv.esercizio_id]?.fondamentale ? (
-                <div class="riga cresce" style="gap:4px;justify-content:flex-end;flex-wrap:wrap;align-items:center">
-                  {!x.sforzo ? <span class="piccolo" style="color:var(--accento)">Com’è andata?</span> : null}
+                <div class="giudizio">
+                  {!x.sforzo ? <span class="domanda">Com’è andata?</span> : null}
                   {(['facile', 'giusto', 'limite'] as const).map((f) => (
-                    <button class={`bottone piccolo ${x.sforzo === f ? 'primario' : 'fantasma'}`} style="min-height:32px;padding:0 9px;font-size:12px" onClick={() => { void aggiornaSerie(s.id, v.voce.id, x.n, { sforzo: f }); onGiudizio?.(); }}>{f === 'facile' ? 'Facile' : f === 'giusto' ? 'Giusto' : 'Al limite'}</button>
+                    <button class={`bottone piccolo ${x.sforzo === f ? 'primario' : 'fantasma'}`} onClick={() => { void aggiornaSerie(s.id, v.voce.id, x.n, { sforzo: f }); onGiudizio?.(); }}>{f === 'facile' ? 'Facile' : f === 'giusto' ? 'Giusto' : 'Al limite'}</button>
                   ))}
                 </div>
               ) : null}
@@ -236,6 +264,7 @@ function SerieEspanse({ s, v, rv, campi, setCampi, onGiudizio }: { s: TSeduta; v
           return (
             <div class="serie-inline corrente">
               <span class="cerchio">{x.n}</span>
+              <span class="muto">Serie {x.n} di {rv.serie.length}</span>
               <div class="controlli">
                 {conKg ? <Controllo valore={campi.kg} passo={passo} onCambia={(kg) => setCampi({ ...campi, kg })} unita="kg" etichettaAria={`kg serie ${x.n}`} /> : null}
                 <Controllo valore={campi.rip} passo={v.p.secondi ? 5 : 1} onCambia={(rip) => setCampi({ ...campi, rip })} unita={unita} etichettaAria={`${v.p.secondi ? 'secondi' : 'ripetizioni'} serie ${x.n}`} />
@@ -254,7 +283,7 @@ function SerieEspanse({ s, v, rv, campi, setCampi, onGiudizio }: { s: TSeduta; v
   );
 }
 
-function RigaVoce({ s, v, aperto, onApri, onSostituisci, onGiudizio, campi, setCampi }: { s: TSeduta; v: VocePiano; aperto: boolean; onApri: () => void; onSostituisci: () => void; onGiudizio: () => void; campi: Campi | null; setCampi: (c: Campi | null) => void }) {
+function RigaVoce({ s, v, aperto, onApri, onSostituisci, onGiudizio, onPrima, onTutta, campi, setCampi }: { s: TSeduta; v: VocePiano; aperto: boolean; onApri: () => void; onSostituisci: () => void; onGiudizio: () => void; onPrima?: () => void; onTutta: () => void; campi: Campi | null; setCampi: (c: Campi | null) => void }) {
   const reg = registroDi(s.id);
   const rv = reg?.voci[v.voce.id];
   const id = rv?.esercizio_id ?? v.p.esercizio_id;
@@ -266,22 +295,18 @@ function RigaVoce({ s, v, aperto, onApri, onSostituisci, onGiudizio, campi, setC
   const dettaglio = dettaglioCarico(v);
   const vaiScheda = () => vai(`/seduta/${s.id}/voce/${v.voce.id}`);
   return (
-    <div class={`gruppo-esercizio ${aperto ? 'aperto' : ''}`}>
+    <div class={`gruppo-esercizio ${aperto ? 'aperto' : ''}`} data-voce={v.voce.id}>
       <div class={`esercizio-riga ${aperto ? 'aperto' : ''}`} onClick={inCorso ? onApri : vaiScheda}>
         <IconaEsercizio def={def} />
         <div class="cresce">
-          <div class="riga spazio" style="gap:8px;align-items:baseline">
-            <div class="nome">{def?.nome ?? id}</div>
-            <Badge testo={et.testo} accento={et.accento} />
-          </div>
+          <Badge testo={et.testo} accento={et.accento} />
+          <div class="nome">{def?.nome ?? id}</div>
+          <div class="prescrizione">{testoSerie(v, rv?.serie.length)} <span class={`kg ${v.p.kg === undefined ? 'manca' : ''}`}>· {testoCarico(v)}</span></div>
           <div class="dettaglio">
-            <span>{testoSerie(v, rv?.serie.length)}</span>
-            <span>·</span>
-            <span>{testoCarico(v)}</span>
-            {!v.circuito ? <><span>·</span><span>recupero {recuperoTesto(v.p.recupero)}</span></> : null}
-            {dettaglio ? <span class="piccolo">· {dettaglio}</span> : null}
-            {v.tolte ? <span class="piccolo">· {v.tolte} serie in meno per il tempo</span> : null}
-            {rv ? <span class="piccolo">· {fatte}/{rv.serie.length} fatte</span> : null}
+            {!v.circuito ? <span>recupero {recuperoTesto(v.p.recupero)}</span> : null}
+            {dettaglio ? <span>{dettaglio}</span> : null}
+            {v.tolte ? <span>{v.tolte} serie in meno per il tempo</span> : null}
+            {rv ? <span>{fatte}/{rv.serie.length} fatte</span> : null}
           </div>
         </div>
         {tutte ? <span class="spunta fatta"><Icona nome="spunta" dimensione={16} /></span> : null}
@@ -289,18 +314,60 @@ function RigaVoce({ s, v, aperto, onApri, onSostituisci, onGiudizio, campi, setC
       {aperto && inCorso && rv ? (
         <>
           <SerieEspanse s={s} v={v} rv={rv} campi={campi} setCampi={setCampi} onGiudizio={rv.serie.every((x) => x.fatta) ? onGiudizio : undefined} />
-          <div class="riga spazio" style="padding:8px 0 10px">
-            <button class="bottone piccolo fantasma" onClick={vaiScheda}>Scheda, note e volta scorsa →</button>
+          <div class="riga spazio" style="padding:8px 0 4px">
+            <button class="bottone piccolo fantasma" onClick={vaiScheda}>Figure, note e storico</button>
             <button class="bottone piccolo fantasma" onClick={onSostituisci}>Sostituisci</button>
           </div>
+          <NavSeduta onPrima={onPrima} onTutta={onTutta} />
         </>
       ) : null}
     </div>
   );
 }
 
+/** Due modi per tornare indietro: all'esercizio prima o alla vista di tutta la seduta. */
+function NavSeduta({ onPrima, onTutta, testoPrima = 'Esercizio prima' }: { onPrima?: () => void; onTutta: () => void; testoPrima?: string }) {
+  return (
+    <div class="griglia2" style="padding:4px 0 10px">
+      <button class="bottone piccolo" disabled={!onPrima} onClick={onPrima}><Icona nome="indietro" dimensione={16} /> {testoPrima}</button>
+      <button class="bottone piccolo" onClick={onTutta}>Tutta la seduta</button>
+    </div>
+  );
+}
+
+/** Vista d'insieme della seduta in corso: tutti gli esercizi con le serie fatte; toccandone uno lo si apre. */
+function TuttaSeduta({ s, piano, apertoId, onScegli, onChiudi }: { s: TSeduta; piano: PianoSeduta; apertoId: string | null; onScegli: (v: VocePiano) => void; onChiudi: () => void }) {
+  const reg = registroDi(s.id);
+  const classiche = piano.voci.filter((v) => !v.circuito);
+  const circuito = piano.stazioni.map((id) => piano.voci.find((v) => v.voce.id === id)!).filter(Boolean);
+  const riga = (v: VocePiano) => {
+    const rv = reg?.voci[v.voce.id];
+    const def = trovaEsercizio(rv?.esercizio_id ?? v.p.esercizio_id);
+    const fatte = rv?.serie.filter((x) => x.fatta).length ?? 0;
+    const tot = rv?.serie.length ?? v.p.serie;
+    const finita = fatte >= tot;
+    const qui = v.voce.id === apertoId || (v.circuito && apertoId === null);
+    return (
+      <button class="bottone pieno" style={`justify-content:space-between;${qui ? 'border-color:var(--accento)' : ''}`} onClick={() => onScegli(v)}>
+        <span class="riga" style="gap:10px;text-align:left;min-width:0"><IconaEsercizio def={def} piccola /> <span>{def?.nome ?? v.p.esercizio_id}</span></span>
+        <span class="riga" style="gap:6px;flex-shrink:0">
+          <span class="piccolo">{fatte}/{tot}</span>
+          {finita ? <span class="spunta fatta"><Icona nome="spunta" dimensione={14} /></span> : null}
+        </span>
+      </button>
+    );
+  };
+  return (
+    <Modale titolo="Tutta la seduta" onChiudi={onChiudi}>
+      <p class="muto">Tocca un esercizio per aprirlo: puoi rivedere le serie fatte e correggerle.</p>
+      {classiche.length ? <><div class="eyebrow">{piano.modo === 'pha' ? 'Serie normali' : 'Esercizi'}</div>{classiche.map(riga)}</> : null}
+      {circuito.length ? <><div class="eyebrow">Circuito PHA · {piano.giri} giri</div>{circuito.map(riga)}</> : null}
+    </Modale>
+  );
+}
+
 /** Circuito PHA: stazioni a giri, un timer per la transizione e uno per il recupero di fine giro. */
-function BloccoCircuito({ s, piano, attivoOra, onAttiva, onSostituisci, campi, setCampi }: { s: TSeduta; piano: PianoSeduta; attivoOra: boolean; onAttiva: () => void; onSostituisci: (v: VocePiano) => void; campi: Campi | null; setCampi: (c: Campi | null) => void }) {
+function BloccoCircuito({ s, piano, attivoOra, onAttiva, onSostituisci, onPrimaDelCircuito, onTutta, campi, setCampi }: { s: TSeduta; piano: PianoSeduta; attivoOra: boolean; onAttiva: () => void; onSostituisci: (v: VocePiano) => void; onPrimaDelCircuito?: () => void; onTutta: () => void; campi: Campi | null; setCampi: (c: Campi | null) => void }) {
   const reg = registroDi(s.id);
   const pr = programma.value!;
   const tempi = TEMPI_CIRCUITO[pr.obiettivo];
@@ -319,8 +386,13 @@ function BloccoCircuito({ s, piano, attivoOra, onAttiva, onSostituisci, campi, s
     setCampi({ voce: corr.voce, n: corr.giro, kg: serieCorr.kg !== undefined ? String(serieCorr.kg) : serieCorr.kg_prev ? String(serieCorr.kg_prev) : '', rip: serieCorr.rip !== undefined ? String(serieCorr.rip) : String(serieCorr.rip_prev) });
   }, [attivoOra, corr?.voce, corr?.giro, serieCorr?.kg_prev]);
   const giroMostrato = corr?.giro ?? giri;
+  // Stazione prima: l'ultima serie fatta del circuito (in ordine di giro e stazione) torna da fare.
+  const fatteInOrdine: { voce: string; n: number }[] = [];
+  for (let g = 1; g <= giri; g++) for (const id of piano.stazioni) if (reg?.voci[id]?.serie.find((y) => y.n === g)?.fatta) fatteInOrdine.push({ voce: id, n: g });
+  const ultimaFatta = fatteInOrdine[fatteInOrdine.length - 1];
+  const stazionePrima = ultimaFatta ? () => { fermaTimer(); void aggiornaSerie(s.id, ultimaFatta.voce, ultimaFatta.n, { fatta: false }); } : onPrimaDelCircuito;
   return (
-    <div class={`circuito ${attivoOra ? 'attivo' : ''}`}>
+    <div class={`circuito ${attivoOra ? 'attivo' : ''}`} data-voce={APERTO_CIRCUITO} style="scroll-margin-top:calc(12px + var(--bordo-alto))">
       <div class="riga spazio" style="align-items:baseline">
         <span class="eyebrow">Circuito PHA · {stazioni.length} stazioni</span>
         <span class="piccolo">{!reg ? `${giri} giri` : giriFatti >= giri ? `${giri} giri fatti` : `giro ${giroMostrato} di ${giri}`}</span>
@@ -359,6 +431,7 @@ function BloccoCircuito({ s, piano, attivoOra, onAttiva, onSostituisci, campi, s
           </div>
         );
       })}
+      {s.stato === 'in_corso' && attivoOra ? <NavSeduta onPrima={stazionePrima} onTutta={onTutta} testoPrima={ultimaFatta ? 'Stazione prima' : 'Esercizio prima'} /> : null}
       {s.stato === 'in_corso' && !attivoOra && corr ? <button class="bottone pieno" onClick={onAttiva}>Vai al circuito</button> : null}
     </div>
   );
@@ -400,6 +473,8 @@ export function Seduta({ id }: { id: string }) {
   const [apertoScelto, setApertoScelto] = useState<string | null>(null);
   const [campi, setCampi] = useState<Campi | null>(null);
   const [modoScelto, setModoScelto] = useState<ModoSeduta | null>(null);
+  const [cambioTest, setCambioTest] = useState<{ voce: string; id: string } | null>(null);
+  const [tutta, setTutta] = useState(false);
   if (!s || !pr) return <div class="pagina"><Testata /><p class="muto">Seduta non trovata.</p></div>;
 
   const reg = registroDi(s.id);
@@ -412,7 +487,7 @@ export function Seduta({ id }: { id: string }) {
 
   // ---- Test ----
   if (s.fase === 'test') {
-    const voci = sessione(s.giorno).voci;
+    const voci = sessione(s.giorno).voci.filter((v) => !v.leggero);
     const daTestare = voci
       .map((v) => ({ voce: v, id: piano.voci.find((x) => x.voce.id === v.id)!.p.esercizio_id }))
       .filter((x) => tipoTest(x.id) !== 'nessuno');
@@ -441,11 +516,12 @@ export function Seduta({ id }: { id: string }) {
           <div class="progresso sottile"><div style={`width:${daTestare.length ? ((daTestare.length - mancanti) / daTestare.length) * 100 : 0}%`} /></div>
         </div>
         {anteprima && !prova ? <Avviso tipo="info">Anteprima: questa seduta di test arriva dopo le precedenti.</Avviso> : null}
-        <Avviso tipo="info">Squat, stacco e hip thrust con la stima del massimale; gli altri esercizi con una serie unica al numero di ripetizioni indicato, a cedimento tecnico. Recupera bene tra un test e l’altro.</Avviso>
+        <Avviso tipo="info">Stacco e hip thrust con la stima del massimale; gli altri esercizi con una serie unica al numero di ripetizioni indicato, a cedimento tecnico. Recupera bene tra un test e l’altro.</Avviso>
         <div class="gruppo-blocco">
-          {daTestare.map((x) => <RigaTest s={s} voceId={x.voce.id} esercizioId={x.id} nTest={ripetizioniTest(rigaDi(x.voce, { fase: 'fase1', faseRif: 'fase1', riga: 1 }))} />)}
+          {daTestare.map((x) => <RigaTest key={x.voce.id + x.id} s={s} voceId={x.voce.id} esercizioId={x.id} nTest={ripetizioniTest(rigaDi(x.voce, { fase: 'fase1', faseRif: 'fase1', riga: 1 }))} onCambia={() => setCambioTest({ voce: x.voce.id, id: x.id })} />)}
         </div>
-        {senzaTest.length ? <p class="piccolo">Senza test (elastico o corpo libero): {senzaTest.map((v) => trovaEsercizio(v.esercizio.fase1)?.nome).join(', ')}.</p> : null}
+        {senzaTest.length ? <p class="piccolo">Senza test (elastico o corpo libero): {senzaTest.map((v) => trovaEsercizio(piano.voci.find((x) => x.voce.id === v.id)?.p.esercizio_id ?? v.esercizio.fase1)?.nome).join(', ')}.</p> : null}
+        {cambioTest ? <CambioTest s={s} voceId={cambioTest.voce} attuale={cambioTest.id} usati={piano.voci.map((v) => v.p.esercizio_id)} onChiudi={() => setCambioTest(null)} /> : null}
         {s.stato !== 'completata' && puoIniziare ? (
           <button class="bottone primario pieno" disabled={mancanti > 0} onClick={async () => { if (!reg) await iniziaSeduta(s.id); await completaSeduta(s.id); setCongratulazioni(true); }}>
             {mancanti > 0 ? `Manca${mancanti === 1 ? '' : 'no'} ancora ${mancanti} ${mancanti === 1 ? 'esercizio' : 'esercizi'}` : 'Completa la seduta di test'}
@@ -526,14 +602,31 @@ export function Seduta({ id }: { id: string }) {
   const gruppiClassici: { titolo: string; voci: VocePiano[] }[] = modo === 'pha'
     ? [{ titolo: 'Prima: serie normali', voci: classiche }]
     : [
-        { titolo: 'Glutei', voci: classiche.filter((v) => v.voce.parte === 'glutei') },
+        { titolo: 'Gambe e glutei', voci: classiche.filter((v) => v.voce.parte === 'glutei') },
         { titolo: 'Parte alta', voci: classiche.filter((v) => v.voce.parte === 'alta') },
       ];
 
+  // Ordine come appare sullo schermo: serve a "Esercizio prima".
+  const ordine = gruppiClassici.flatMap((g) => g.voci);
+  const apri = (vid: string) => {
+    setCampi(null);
+    setApertoScelto(vid);
+    requestAnimationFrame(() => document.querySelector(`[data-voce="${vid}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  const primaDi = (vid: string) => {
+    const i = ordine.findIndex((v) => v.voce.id === vid);
+    return i > 0 ? () => apri(ordine[i - 1].voce.id) : undefined;
+  };
+  const scegli = (v: VocePiano) => {
+    setTutta(false);
+    apri(v.circuito ? APERTO_CIRCUITO : v.voce.id);
+  };
+
   return (
     <div class="pagina">
-      <Testata sopratitolo={info.testata} accento />
+      <Testata destra={s.stato === 'in_corso' ? <button class="bottone piccolo fantasma" style="white-space:nowrap" onClick={() => setTutta(true)}>Tutta la seduta</button> : undefined} />
       <div class="colonna" style="gap:8px">
+        <div class="eyebrow accento">{info.testata}</div>
         <h1>{s.nome}</h1>
         <p class="muto">{s.etichetta} · circa {Math.round(piano.durataS / 60)} min{s.data ? ` · ${formatoData(s.data)}` : ''}</p>
         <div class="riga" style="gap:8px;align-items:baseline"><b>{serieFatte} / {serieTotali}</b><span class="muto">serie</span></div>
@@ -549,7 +642,7 @@ export function Seduta({ id }: { id: string }) {
           <div class="campo">
             <label>Come la fai oggi?</label>
             <Scelte valori={['classica', 'pha'] as ModoSeduta[]} valore={modo} onCambia={async (m) => { setModoScelto(m); setCampi(null); setApertoScelto(null); if (reg) await cambiaModo(s.id, m); }} etichette={{ classica: 'Classica', pha: 'Circuito PHA' }} />
-            <p class="piccolo">{modo === 'pha' ? 'Squat, stacco e hip thrust a serie normali; tutto il resto in circuito alternando glutei e parte alta, con transizioni brevi. Più veloce e più faticosa sul fiato.' : 'Tutti gli esercizi a serie normali con i recuperi del libro.'}</p>
+            <p class="piccolo">{modo === 'pha' ? 'Circuito che alterna glutei e parte alta, con transizioni brevi. Stacco e hip thrust pesante, se ci sono, si fanno prima a serie normali. Più veloce e più faticosa sul fiato.' : 'Tutti gli esercizi a serie normali con i recuperi del libro.'}</p>
           </div>
           {piano.tolte ? <p class="piccolo">Per stare nei {impostazioni.value.T}′ la parte alta ha {piano.tolte} serie in meno (cambia il tetto in Impostazioni o usa il circuito).</p> : null}
         </div>
@@ -566,12 +659,12 @@ export function Seduta({ id }: { id: string }) {
             <span class="piccolo">{g.voci.length} {g.voci.length === 1 ? 'esercizio' : 'esercizi'}</span>
           </div>
           {g.voci.map((v) => (
-            <RigaVoce key={v.voce.id} s={s} v={v} aperto={apertoId === v.voce.id} onApri={() => setApertoScelto(apertoId === v.voce.id ? APERTO_CIRCUITO : v.voce.id)} onSostituisci={() => setSost(v)} onGiudizio={() => setApertoScelto(null)} campi={campi} setCampi={setCampi} />
+            <RigaVoce key={v.voce.id} s={s} v={v} aperto={apertoId === v.voce.id} onApri={() => setApertoScelto(apertoId === v.voce.id ? APERTO_CIRCUITO : v.voce.id)} onSostituisci={() => setSost(v)} onGiudizio={() => setApertoScelto(null)} onPrima={primaDi(v.voce.id)} onTutta={() => setTutta(true)} campi={campi} setCampi={setCampi} />
           ))}
         </div>
       ))}
 
-      {piano.stazioni.length ? <BloccoCircuito s={s} piano={piano} attivoOra={modoCircuito} onAttiva={() => setApertoScelto(APERTO_CIRCUITO)} onSostituisci={(v) => setSost(v)} campi={campi} setCampi={setCampi} /> : null}
+      {piano.stazioni.length ? <BloccoCircuito s={s} piano={piano} attivoOra={modoCircuito} onAttiva={() => setApertoScelto(APERTO_CIRCUITO)} onSostituisci={(v) => setSost(v)} onPrimaDelCircuito={ordine.length ? () => apri(ordine[ordine.length - 1].voce.id) : undefined} onTutta={() => setTutta(true)} campi={campi} setCampi={setCampi} /> : null}
 
       {tuttoFatto || s.stato === 'completata' ? <p class="piccolo">Facoltativo, a fine seduta: 10′ di camminata tranquilla e qualche minuto sdraiata con le gambe al muro.</p> : null}
 
@@ -613,6 +706,7 @@ export function Seduta({ id }: { id: string }) {
       ) : null}
 
       {sost ? <Sostituzione s={s} v={sost} onChiudi={() => setSost(null)} /> : null}
+      {tutta ? <TuttaSeduta s={s} piano={piano} apertoId={apertoId} onScegli={scegli} onChiudi={() => setTutta(false)} /> : null}
     </div>
   );
 }

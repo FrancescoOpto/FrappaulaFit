@@ -24,6 +24,8 @@ export const IMPOSTAZIONI_DEFAULT: Impostazioni = {
   // In classica la seduta A arriva a ~68′ nelle settimane con più serie: 75′ evita i tagli (PROPOSTA §4).
   T: 75,
   phaDefault: false,
+  // Settimana 2 + 1: A e B in sala pesi, C in circuito PHA (chiesto dall'utente il 13/12/2026). La C ha più stazioni.
+  giornoPha: 'B',
   suoni: true,
   vibrazione: true,
   notifiche: false,
@@ -44,8 +46,15 @@ export function suModifica(fn: (chiavi: Chiave[]) => void): () => void {
   return () => ascoltatori.delete(fn);
 }
 
+/** Le sedute salvate copiano l'etichetta del modello: se il programma cambia (13/12/2026: tolto lo squat), si aggiorna. */
+function conEtichetteAttuali(st: Stato): Stato {
+  const pr = st.programma;
+  if (!pr || pr.sedute.every((s) => s.etichetta === sessione(s.giorno).etichetta)) return st;
+  return { ...st, programma: { ...pr, sedute: pr.sedute.map((s) => ({ ...s, etichetta: sessione(s.giorno).etichetta })) } };
+}
+
 export async function avvia(): Promise<void> {
-  stato.value = await caricaStato();
+  stato.value = conEtichetteAttuali(await caricaStato());
   meta = await caricaMeta();
   pronto.value = true;
 }
@@ -72,7 +81,7 @@ export async function segnaInviate(chiavi: Chiave[]) {
 }
 
 export async function sostituisciStato(nuovo: Stato, chiavi: Chiave[] = [...CHIAVI]): Promise<void> {
-  await aggiorna(nuovo, chiavi);
+  await aggiorna(conEtichetteAttuali(nuovo), chiavi);
 }
 
 export async function azzeraTutto(): Promise<void> {
@@ -181,16 +190,22 @@ export function contesto(): Contesto {
 
 /** Modo della seduta: quello del registro se è iniziata, altrimenti quello di default. */
 export function modoDi(s: Seduta): ModoSeduta {
-  return stato.value.registro[s.id]?.modo ?? (impostazioni.value.phaDefault ? 'pha' : 'classica');
+  return stato.value.registro[s.id]?.modo ?? modoPredefinito(s.giorno, impostazioni.value);
+}
+
+/** Modo proposto per un giorno: tutte PHA, oppure solo il giorno PHA della settimana 2 + 1. */
+export function modoPredefinito(giorno: Seduta['giorno'], imp: Pick<Impostazioni, 'phaDefault' | 'giornoPha'>): ModoSeduta {
+  if (imp.phaDefault) return 'pha';
+  return imp.giornoPha === giorno ? 'pha' : 'classica';
 }
 
 export function pianoDi(s: Seduta, modo: ModoSeduta = modoDi(s)): PianoSeduta {
-  return pianoSeduta(s, contesto(), modo, impostazioni.value.T);
+  return pianoSeduta(s, contesto(), modo, impostazioni.value.T, stato.value.registro[s.id]?.voci);
 }
 
 function registroNuovo(s: Seduta, modo: ModoSeduta): RegistroSeduta {
   const pr = stato.value.programma!;
-  const piano = pianoDi(s, modo);
+  const piano = pianoSeduta(s, contesto(), modo, impostazioni.value.T);
   const voci: Record<string, RegistroVoce> = {};
   for (const v of piano.voci) {
     const serie: SerieRegistrata[] = [];
@@ -357,7 +372,7 @@ export async function sostituisciEsercizio(sedutaId: string, voceId: string, nuo
   const pr = stato.value.programma;
   const s = sedutaPerId(sedutaId);
   if (!p || !pr || !s) return;
-  const voce = sessione(s.giorno).voci.find((v) => v.id === voceId);
+  const voce = pianoDi(s).voci.find((v) => v.voce.id === voceId)?.voce;
   if (!voce) return;
   const base = voce.esercizio[s.faseRif];
   const reg = stato.value.registro[sedutaId];

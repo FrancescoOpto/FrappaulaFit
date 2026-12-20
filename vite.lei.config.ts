@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
@@ -20,6 +20,26 @@ function codiceBuild(): string {
   return `${sha} · ${quando}`;
 }
 
+/** Mette il foglio di stile dentro index.html: la pagina non può mai comparire senza stile (per esempio durante un aggiornamento). */
+function stileNellaPagina(): Plugin {
+  return {
+    name: 'stile-nella-pagina',
+    apply: 'build',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        return html.replace(/<link rel="stylesheet"[^>]*href="[^"]*\/(assets\/[^"]+\.css)"[^>]*>/g, (tag, file: string) => {
+          const css = ctx.bundle?.[file];
+          if (css?.type !== 'asset') return tag;
+          delete ctx.bundle![file];
+          return `<style>${css.source}</style>`;
+        });
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   root: resolve(__dirname, 'lei'),
   base: mode === 'production' ? '/FrappaulaFit/lei/' : '/',
@@ -27,6 +47,7 @@ export default defineConfig(({ mode }) => ({
   build: { outDir: resolve(__dirname, 'dist/lei'), emptyOutDir: true },
   plugins: [
     preact(),
+    stileNellaPagina(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],
@@ -48,13 +69,9 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,webp,woff2}'],
         navigateFallback: 'index.html',
         cacheId: 'frappaula-lei',
-        runtimeCaching: [
-          { urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i, handler: 'CacheFirst', options: { cacheName: 'lei-google-fonts-css', expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 365 }, cacheableResponse: { statuses: [0, 200] } } },
-          { urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i, handler: 'CacheFirst', options: { cacheName: 'lei-google-fonts-file', expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 }, cacheableResponse: { statuses: [0, 200] } } },
-        ],
       },
     }),
   ],

@@ -1,5 +1,7 @@
 # Proposta: programma della moglie (3 sedute) — da approvare prima del codice
 
+> **Superata il 20/12/2026** per la scelta degli esercizi: le tre sedute in uso sono in `lei/README.md` e `lei/src/data/programma.ts`.
+
 Base: libro "Glutei", cap. II (`docs/note_elaborate/GLUTEI_cap2_programmazione.md`): programma intermedio di 18 settimane, distribuito su 3 sedute come nella Tab. 2.25. Indicazioni dell'utente (16/11): ogni seduta ha una parte alta che in 3 giorni copre tutti i muscoli superiori con enfasi sul dorso, più uno dei tre gruppi di glutei del libro a rotazione; lei sceglie se farla in modalità PHA o classica.
 
 ## 1. Le tre sedute

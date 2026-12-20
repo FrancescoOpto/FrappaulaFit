@@ -54,27 +54,24 @@ describe('programma: le tre sedute del libro (Tab. 2.25) più la parte alta', ()
     }
   });
 
-  it('distribuzione dei glutei per fase come nella proposta approvata', () => {
-    const glutei = (g: 'A' | 'B' | 'C', f: 'fase1' | 'fase2' | 'fase3') => sessione(g).voci.filter((v) => v.parte === 'glutei').map((v) => v.esercizio[f]);
-    expect(glutei('A', 'fase1')).toEqual(['squat', 'hip_thrust', 'stacco_rumeno', 'clam_shell']);
-    expect(glutei('B', 'fase1')).toEqual(['stacco', 'squat_bulgaro', 'pull_through']);
-    expect(glutei('C', 'fase1')).toEqual(['squat_fermo', 'hip_thrust_banda', 'abduzioni_cavo']);
-    expect(glutei('B', 'fase2')).toEqual(['stacco', 'hip_thrust_1gamba', 'affondi_camminata']);
-    expect(glutei('C', 'fase2')).toEqual(['affondi_dietro', 'hip_thrust_banda', 'abduzioni_cavo']);
-    expect(glutei('A', 'fase3')).toEqual(['squat', 'hip_thrust', 'frog_hip_thrust', 'clam_shell']);
-    expect(glutei('B', 'fase3')).toEqual(['stacco', 'hip_thrust_banda', 'back_extension']);
-    expect(glutei('C', 'fase3')).toEqual(['squat_bulgaro', 'squat_sumo_deficit', 'abduzioni_cavo']);
+  it('le tre sedute scelte il 20/12/2026, uguali in tutte le fasi', () => {
+    for (const f of ['fase1', 'fase2', 'fase3'] as const) {
+      const ids = (g: 'A' | 'B' | 'C') => sessione(g).voci.map((v) => v.esercizio[f]);
+      expect(ids('A')).toEqual(['hip_thrust', 'stacco_rumeno', 'affondi_dietro', 'abductor', 'lat_larga', 'push_down_corda', 'crunch_cavo']);
+      expect(ids('B')).toEqual(['hip_thrust', 'stacco_rumeno_manubri', 'clam_shell', 'lat_larga', 'spinte_manubri_seduto', 'chest_press', 'plank']);
+      expect(ids('C')).toEqual(['stacco', 'squat_bulgaro', 'hip_thrust_banda', 'adductor', 'spinte_manubri_seduto', 'curl_manubri', 'knee_tuck']);
+    }
+    const prima = (g: 'A' | 'B' | 'C') => sessione(g).voci.map((v) => `${v.righe.fase1[0].s}x${v.righe.fase1[0].r}`);
+    expect(prima('A')).toEqual(['3x8', '3x10', '3x10', '3x12', '3x10', '2x10', '3x15']);
+    expect(prima('C')).toEqual(['3x5', '3x12', '3x10', '3x12', '3x10', '2x12', '3x12']);
   });
 
-  it('dorso in tutte e tre le sedute, 12 serie a settimana (due verticali e due orizzontali)', () => {
-    const dorso = SEDUTE.flatMap((s) => s.voci.filter((v) => ESERCIZI_PER_ID[v.esercizio.fase1].gruppo === 'dorso'));
-    for (const s of SEDUTE) expect(s.voci.some((v) => ESERCIZI_PER_ID[v.esercizio.fase1].gruppo === 'dorso'), s.giorno).toBe(true);
-    expect(dorso.reduce((a, v) => a + v.righe.fase1[0].s, 0)).toBe(12);
-    expect(dorso.map((v) => ESERCIZI_PER_ID[v.esercizio.fase1].classe).sort()).toEqual(['trazione_orizzontale', 'trazione_orizzontale', 'trazione_verticale', 'trazione_verticale']);
+  it('in sala pesi i primi quattro esercizi sono di gambe', () => {
+    for (const g of ['A', 'C'] as const) expect(sessione(g).voci.slice(0, 4).every((v) => v.parte === 'glutei')).toBe(true);
   });
 
-  it('squat e stacco: progressioni del libro (Fase 1 volume al 65 %, Fase 2 alternata, Fase 3 dal 75 al 90 %)', () => {
-    const a1 = sessione('A').voci[0];
+  it('stacco: progressioni del libro (Fase 1 volume al 65 %, Fase 2 alternata, Fase 3 dal 75 al 90 %)', () => {
+    const a1 = sessione('C').voci[0];
     expect(a1.righe.fase1.map((r) => `${r.s}x${r.r}@${r.pct}`)).toEqual(['3x5@0.65', '3x5@0.65', '4x5@0.65', '4x5@0.65', '5x5@0.65', '5x5@0.65']);
     expect(a1.righe.fase2.map((r) => `${r.s}x${r.r}@${r.pct}`)).toEqual(['3x6@0.65', '4x6@0.65', '4x5@0.7', '5x5@0.7', '5x4@0.75', '6x4@0.75']);
     expect(a1.righe.fase3.map((r) => `${r.s}x${r.r}@${r.pct}`)).toEqual(['4x5@0.75', '4x5@0.75', '4x4@0.8', '4x4@0.8', '4x3@0.85', '4x2@0.9']);
@@ -97,15 +94,15 @@ describe('carichi', () => {
     expect(['squat', 'stacco', 'hip_thrust'].map(tipoTest)).toEqual(['stima', 'stima', 'stima']);
     expect([tipoTest('stacco_rumeno'), tipoTest('clam_shell'), tipoTest('plank'), tipoTest('crunch_inverso')]).toEqual(['serie_unica', 'nessuno', 'nessuno', 'nessuno']);
     const a = sessione('A').voci;
-    expect(a.map((v) => ripetizioniTest(v.righe.fase1[0]))).toEqual([10, 10, 12, 14, 12, 12, 14, 14]);
+    expect(a.map((v) => ripetizioniTest(v.righe.fase1[0]))).toEqual([10, 12, 12, 14, 12, 12, 14]);
   });
 
-  it('squat al 65 % in Fase 1 e al 90 % in Fase 3; hip thrust da 10 RM; aumenti "+10 %" mai oltre una ripetizione di riserva', () => {
-    const c = ctx({ test: { squat: test('squat', 60), hip_thrust: test('hip_thrust', 100) } });
-    const a1 = sessione('A').voci[0];
-    const a2 = sessione('A').voci[1];
-    expect(prescrivi(a1, sed('A', 'fase1', 1), c)).toMatchObject({ serie: 3, rip: 5, kg: 39, pct: 0.65, recupero: 120, pesante: true });
-    expect(prescrivi(a1, sed('A', 'fase3', 6), c)).toMatchObject({ serie: 4, rip: 2, kg: 54 });
+  it('stacco al 65 % in Fase 1 e al 90 % in Fase 3; hip thrust da 10 RM; aumenti "+10 %" mai oltre una ripetizione di riserva', () => {
+    const c = ctx({ test: { stacco: test('stacco', 60), hip_thrust: test('hip_thrust', 100) } });
+    const a1 = sessione('C').voci[0];
+    const a2 = sessione('A').voci[0];
+    expect(prescrivi(a1, sed('C', 'fase1', 1), c)).toMatchObject({ serie: 3, rip: 5, kg: 39, pct: 0.65, recupero: 120, pesante: true });
+    expect(prescrivi(a1, sed('C', 'fase3', 6), c)).toMatchObject({ serie: 4, rip: 2, kg: 54 });
     expect(prescrivi(a2, sed('A', 'fase1', 1), c).kg).toBe(75);
     expect(prescrivi(a2, sed('A', 'fase2', 1), c).kg).toBe(69.5);
     // Settimana 3 della Fase 2: 3×9 a 12 RM +10 % = 76,4 → tetto 10 RM = 75.
@@ -113,55 +110,81 @@ describe('carichi', () => {
   });
 
   it('il carico scelto da lei sostituisce il piano e ne segue gli aumenti (rapporto col piano)', () => {
-    const a2 = sessione('A').voci[1];
+    const a2 = sessione('A').voci[0];
     const c = ctx({ test: { hip_thrust: test('hip_thrust', 100) }, carichiCorrenti: { hip_thrust: { kg: 80, rif: 75, aggiornato: '', origine: 'manuale' } } });
     expect(prescrivi(a2, sed('A', 'fase1', 4), c).kg).toBe(80);
     expect(prescrivi(a2, sed('A', 'fase2', 1), c).kg).toBe(74);
     // Esercizio senza test: vale il suo carico così com'è.
-    const b2 = sessione('B').voci[1];
-    expect(prescrivi(b2, sed('B', 'fase2', 1), ctx({ carichiCorrenti: { hip_thrust_1gamba: { kg: 12, aggiornato: '', origine: 'manuale' } } })).kg).toBe(12);
-    expect(prescrivi(b2, sed('B', 'fase2', 1), ctx()).kg).toBeUndefined();
+    const a3 = sessione('A').voci[2];
+    expect(prescrivi(a3, sed('A', 'fase2', 1), ctx({ carichiCorrenti: { affondi_dietro: { kg: 12, aggiornato: '', origine: 'manuale' } } })).kg).toBe(12);
+    expect(prescrivi(a3, sed('A', 'fase2', 1), ctx()).kg).toBeUndefined();
   });
 
   it('serie a cedimento ("max") con il carico da n RM; elastico senza kg', () => {
-    const c3 = sessione('C').voci[2];
-    const p = prescrivi(c3, sed('C', 'fase1', 1), ctx({ test: { abduzioni_cavo: { esercizio_id: 'abduzioni_cavo', kg: 10, rip: 14, modo: 'serie_unica', rm1: 15.5, data: '' } } }));
-    expect(p).toMatchObject({ serie: 2, max: true, rm: 22, kg: 8 });
-    expect(prescrivi(sessione('A').voci[3], sed('A', 'fase1', 1), ctx())).toMatchObject({ senzaCarico: true, kg: undefined, max: true });
+    const p = prescrivi({ id: 'x', parte: 'glutei', esercizio: { fase1: 'pull_through', fase2: 'pull_through', fase3: 'pull_through' }, righe: { fase1: [{ s: 3, r: 12, rm: 12, max: true }], fase2: [], fase3: [] }, recupero: { fase1: 60, fase2: 60, fase3: 60 } }, sed('B', 'fase1', 1), ctx({ test: { pull_through: test('pull_through', 40) } }));
+    expect(p).toMatchObject({ serie: 3, max: true, rm: 12, kg: 28 });
+    expect(prescrivi(sessione('B').voci[2], sed('B', 'fase1', 1), ctx())).toMatchObject({ senzaCarico: true, kg: undefined, max: true });
   });
 
   it('scarico: prima settimana della fase finita con metà delle serie (minimo 2); Dimagrimento: una serie in meno tranne i pesanti', () => {
-    const a1 = sessione('A').voci[0];
+    const a1 = sessione('C').voci[0];
     expect(rigaDi(a1, { fase: 'scarico', faseRif: 'fase2', riga: 1 })).toMatchObject({ s: 2, r: 6, pct: 0.65 });
     const d = ctx({ obiettivo: 'definizione' });
     expect(prescrivi(sessione('A').voci[4], sed('A', 'fase1', 1), d).serie).toBe(2);
-    expect(prescrivi(a1, sed('A', 'fase1', 1), d).serie).toBe(3);
-    expect(prescrivi(sessione('A').voci[2], sed('A', 'fase1', 1), d).serie).toBe(2);
+    // Una serie sola resta una, in Dimagrimento e nello scarico.
+    const tuck = { ...sessione('C').voci[6], righe: { fase1: [{ s: 1, r: 12 }], fase2: [], fase3: [] } };
+    expect(prescrivi(tuck, sed('C', 'fase1', 1), d).serie).toBe(1);
+    expect(rigaDi(tuck, { fase: 'scarico', faseRif: 'fase1', riga: 1 }).s).toBe(1);
+    expect(prescrivi(a1, sed('C', 'fase1', 1), d).serie).toBe(3);
+    expect(prescrivi(sessione('A').voci[1], sed('A', 'fase1', 1), d).serie).toBe(2);
   });
 });
 
 describe('seduta: durata, tetto di tempo, circuito PHA', () => {
-  it('classica: seduta A ≈ 57′ in settimana 1 e ≈ 68′ in settimana 5 (come nella proposta)', () => {
-    expect(pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica', 75).durataS).toBe(3420);
-    expect(pianoSeduta(sed('A', 'fase1', 5), ctx(), 'classica', 75).durataS).toBe(4080);
+  it('classica: A circa 50′ e C circa 50′ in settimana 1', () => {
+    expect(pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica', 75).durataS).toBe(3030);
+    expect(pianoSeduta(sed('C', 'fase1', 1), ctx(), 'classica', 75).durataS).toBe(3030);
   });
 
-  it('tetto di 60′ in classica: la parte alta perde serie (mai sotto 2), i glutei restano interi', () => {
-    const p = pianoSeduta(sed('A', 'fase1', 5), ctx(), 'classica', 60);
-    expect(p.tolte).toBe(3);
-    expect(p.voci.filter((v) => v.voce.parte === 'glutei').map((v) => v.p.serie)).toEqual([5, 5, 3, 2]);
-    expect(p.voci.filter((v) => v.voce.parte === 'alta').map((v) => v.p.serie)).toEqual([2, 2, 2, 2]);
+  it('tetto di tempo in classica: la parte alta perde serie (mai sotto 2), le gambe restano intere', () => {
+    const p = pianoSeduta(sed('A', 'fase1', 5), ctx(), 'classica', 50);
+    expect(p.tolte).toBe(2);
+    expect(p.voci.filter((v) => v.voce.parte === 'glutei').map((v) => v.p.serie)).toEqual([5, 3, 3, 3]);
+    expect(p.voci.filter((v) => v.voce.parte === 'alta').map((v) => v.p.serie)).toEqual([2, 2, 2]);
   });
 
-  it('PHA: squat e hip thrust a serie normali; il resto in circuito alternando glutei e parte alta, addome in coda', () => {
-    const p = pianoSeduta(sed('A', 'fase1', 1), ctx(), 'pha', 75);
-    expect(p.voci.filter((v) => !v.circuito).map((v) => v.p.esercizio_id)).toEqual(['squat', 'hip_thrust']);
-    expect(p.stazioni.map((id) => p.voci.find((v) => v.voce.id === id)!.p.esercizio_id)).toEqual(['stacco_rumeno', 'lat_larga', 'clam_shell', 'panca_inclinata_manubri', 'alzate_laterali', 'crunch_cavo']);
+  it('PHA della B: tutta in circuito, con l’hip thrust leggero (62 kg contro i 75 della A) come prima stazione', () => {
+    const c = ctx({ test: { hip_thrust: test('hip_thrust', 100) } });
+    const p = pianoSeduta(sed('B', 'fase1', 1), c, 'pha', 75);
+    expect(p.voci.every((v) => v.circuito)).toBe(true);
+    expect(p.voci.map((v) => v.p.esercizio_id)).toEqual(['hip_thrust', 'lat_larga', 'stacco_rumeno_manubri', 'spinte_manubri_seduto', 'clam_shell', 'chest_press', 'plank']);
+    expect(p.voci[0].p).toMatchObject({ serie: 3, rip: 12, kg: 62 });
+    expect(prescrivi(sessione('A').voci[0], sed('A', 'fase1', 1), c).kg).toBe(75);
     expect(p.giri).toBe(3);
-    // 480 + 2 × 3 × 165 + circuito (16 serie × 45 + 13 transizioni × 30 + 3 × 150).
-    expect(p.durataS).toBe(3030);
-    // Seduta C: lo squat con fermo (recupero 2′) resta fuori dal circuito.
-    expect(pianoSeduta(sed('C', 'fase1', 1), ctx(), 'pha', 75).voci.filter((v) => !v.circuito).map((v) => v.p.esercizio_id)).toEqual(['squat_fermo']);
+    expect(p.durataS).toBe(2415);
+    // Ogni giro è completo: tutte le stazioni hanno le stesse serie, in ogni fase, obiettivo e nello scarico.
+    for (const f of ['fase1', 'fase2', 'fase3'] as const) for (const fase of [f, 'scarico'] as const) for (const obiettivo of ['mantenimento', 'definizione'] as const) {
+      const x = pianoSeduta(sed('B', fase, 1, f), ctx({ obiettivo }), 'pha', 75);
+      expect(new Set(x.voci.map((v) => v.p.serie)).size, `${f} ${fase} ${obiettivo}`).toBe(1);
+    }
+    // Il test dell'hip thrust si fa nella A, non anche nella B.
+    expect(pianoSeduta(sed('B', 'test', 1, 'fase1'), c, 'classica', 75).voci.map((v) => v.voce.id)).not.toContain('B8');
+  });
+
+  it('PHA su A e C: hip thrust pesante e stacco restano a serie normali', () => {
+    const fuori = (g: 'A' | 'C') => pianoSeduta(sed(g, 'fase1', 1), ctx(), 'pha', 75).voci.filter((v) => !v.circuito).map((v) => v.p.esercizio_id);
+    expect(fuori('A')).toEqual(['hip_thrust']);
+    expect(fuori('C')).toEqual(['stacco']);
+  });
+
+  it('seduta già iniziata col programma di prima: restano i suoi esercizi, anche quelli tolti', () => {
+    const reg: Record<string, RegistroVoce> = {
+      A1: { esercizio_id: 'squat', serie: [1, 2, 3].map((n) => ({ n, kg_prev: 40, rip_prev: 5, fatta: true })) },
+      A2: { esercizio_id: 'hip_thrust', serie: [1, 2, 3].map((n) => ({ n, kg_prev: 75, rip_prev: 8, fatta: false })) },
+    };
+    const p = pianoSeduta(sed('A', 'fase1', 1), ctx(), 'classica', 75, reg);
+    expect(p.voci.map((v) => v.p.esercizio_id)).toEqual(['squat', 'hip_thrust']);
+    expect(p.voci[0].p).toMatchObject({ serie: 3, rip: 5 });
   });
 
   it('circuito con stazioni da 2 e da 3 serie: al terzo giro restano solo quelle da 3', () => {

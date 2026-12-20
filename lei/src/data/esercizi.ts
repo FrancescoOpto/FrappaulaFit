@@ -35,6 +35,10 @@ export const ESERCIZI: Esercizio[] = [
   e({ id: 'abduzioni_cavo', nome: 'Abduzioni al cavo basso o con elastico', gruppo: 'glutei', movimento: 'abduzione', classe: 'abduzione', icona: 'hip_thrust', carico_modo: 'cavo', query_youtube: 'abduzione anca cavo basso', nota: 'Ripetizioni per gamba. Con l’elastico, durezza per circa 20–25 ripetizioni.' }),
   e({ id: 'abductor', nome: 'Abductor machine', gruppo: 'glutei', movimento: 'abduzione', classe: 'abduzione', icona: 'hip_thrust', carico_modo: 'macchina', query_youtube: 'abductor machine glutei' }),
 
+  // GAMBE · adduzione
+  e({ id: 'adductor', nome: 'Adductor machine', gruppo: 'glutei', movimento: 'adduzione', classe: 'adduzione', icona: 'hip_thrust', carico_modo: 'macchina', query_youtube: 'adductor machine adduttori' }),
+  e({ id: 'adduzioni_cavo', nome: 'Adduzioni al cavo basso', gruppo: 'glutei', movimento: 'adduzione', classe: 'adduzione', icona: 'hip_thrust', carico_modo: 'cavo', query_youtube: 'adduzioni cavo basso', nota: 'Ripetizioni per gamba.' }),
+
   // DORSO
   e({ id: 'lat_larga', nome: 'Lat machine presa larga', gruppo: 'dorso', classe: 'trazione_verticale', icona: 'lat', carico_modo: 'cavo', query_youtube: 'lat machine presa larga' }),
   e({ id: 'lat_inversa', nome: 'Lat machine presa inversa', gruppo: 'dorso', classe: 'trazione_verticale', icona: 'lat', carico_modo: 'cavo', query_youtube: 'lat machine presa inversa' }),
@@ -68,6 +72,7 @@ export const ESERCIZI: Esercizio[] = [
   e({ id: 'crunch_cavo', nome: 'Crunch al cavo alto', gruppo: 'addome', classe: 'addome', icona: 'addome', carico_modo: 'cavo', query_youtube: 'crunch cavo alto' }),
   e({ id: 'crunch_inverso', nome: 'Crunch inverso', gruppo: 'addome', classe: 'addome', icona: 'addome', carico_modo: 'corpo_libero', query_youtube: 'crunch inverso' }),
   e({ id: 'plank', nome: 'Plank', gruppo: 'addome', classe: 'addome', icona: 'addome', carico_modo: 'corpo_libero', secondi: true, query_youtube: 'plank tecnica' }),
+  e({ id: 'knee_tuck', nome: 'Knee tuck in plank (ginocchia al petto)', gruppo: 'addome', classe: 'addome', icona: 'addome', carico_modo: 'corpo_libero', query_youtube: 'knee tuck plank slider', nota: 'In plank a braccia tese, piedi sul rullo o su due slider: porta le ginocchia verso il petto e torna indietro lentamente, senza far cadere il bacino.' }),
   e({ id: 'leg_raise', nome: 'Sollevamento gambe', gruppo: 'addome', classe: 'addome', icona: 'addome', carico_modo: 'corpo_libero', query_youtube: 'sollevamento gambe panca' }),
 ];
 
@@ -100,7 +105,7 @@ export const NOMI_GRUPPI: Record<Gruppo, string> = {
   addome: 'Addome',
 };
 
-export const NOMI_MOVIMENTI = { accosciata: 'Accosciata', estensione: 'Estensione d’anca', spinta: 'Spinta d’anca', abduzione: 'Abduzione d’anca' } as const;
+export const NOMI_MOVIMENTI = { accosciata: 'Accosciata', estensione: 'Estensione d’anca', spinta: 'Spinta d’anca', abduzione: 'Abduzione d’anca', adduzione: 'Adduzione d’anca' } as const;
 
 /** Istruzione di carico per il test (TEST_INIZIO_BLOCCO §4). */
 export const CARICO_MODO: Record<CaricoModo, { breve: string; testo: string }> = {

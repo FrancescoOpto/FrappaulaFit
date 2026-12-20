@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { indietro } from '../router';
 import { Icona } from './IconaEsercizio';
@@ -27,8 +28,14 @@ export function Avviso({ tipo, children }: { tipo?: 'info' | 'errore'; children:
 }
 
 export function Modale({ titolo, onChiudi, children }: { titolo: string; onChiudi: () => void; children: ComponentChildren }) {
+  // Lo stesso tocco che apre il foglio non deve premere il bottone che compare sotto il dito.
+  const [apertoAlle] = useState(() => Date.now());
   return (
-    <div class="modale-sfondo" onClick={(e) => { if (e.target === e.currentTarget) onChiudi(); }}>
+    <div
+      class="modale-sfondo"
+      onClickCapture={(e) => { if (Date.now() - apertoAlle < 400) { e.stopPropagation(); e.preventDefault(); } }}
+      onClick={(e) => { if (e.target === e.currentTarget) onChiudi(); }}
+    >
       <div class="modale" role="dialog" aria-label={titolo}>
         <div class="riga spazio">
           <h2>{titolo}</h2>
@@ -96,6 +103,34 @@ export function Controllo({ valore, passo, min = 0, onCambia, unita, etichettaAr
       <input type="number" inputMode="decimal" step={passo} min={min} value={valore} disabled={disabilitato} aria-label={etichettaAria} onInput={(e) => onCambia((e.target as HTMLInputElement).value)} />
       {unita ? <span class="unita">{unita}</span> : null}
       <button type="button" aria-label={`${etichettaAria}: più`} disabled={disabilitato} onClick={() => onCambia(arr(base + passo))}>+</button>
+    </div>
+  );
+}
+
+type Settimana = 'classica' | 'due_uno' | 'pha';
+type ImpSettimana = { phaDefault: boolean; giornoPha: 'A' | 'B' | 'C' | null };
+
+/** Organizzazione della settimana: 3 in sala pesi, 2 in sala pesi + 1 PHA (giorno a scelta), 3 in circuito PHA. */
+export function SceltaSettimana({ imp, onCambia }: { imp: ImpSettimana; onCambia: (mod: ImpSettimana) => void }) {
+  const valore: Settimana = imp.phaDefault ? 'pha' : imp.giornoPha ? 'due_uno' : 'classica';
+  const giorno = imp.giornoPha ?? 'B';
+  return (
+    <div class="colonna" style="gap:8px">
+      <Scelte
+        valori={['classica', 'due_uno', 'pha'] as Settimana[]}
+        valore={valore}
+        onCambia={(v) => onCambia(v === 'pha' ? { phaDefault: true, giornoPha: imp.giornoPha } : v === 'due_uno' ? { phaDefault: false, giornoPha: giorno } : { phaDefault: false, giornoPha: null })}
+        etichette={{ classica: '3 sala pesi', due_uno: '2 + 1 PHA', pha: '3 PHA' }}
+      />
+      {valore === 'due_uno' ? (
+        <>
+          <Scelte valori={['A', 'B', 'C'] as ('A' | 'B' | 'C')[]} valore={giorno} onCambia={(g) => onCambia({ phaDefault: false, giornoPha: g })} etichette={{ A: 'PHA la A', B: 'PHA la B', C: 'PHA la C' }} />
+          <p class="piccolo">Due sedute in sala pesi a serie normali e la seduta {giorno} in circuito PHA. Consigliata la B: è pensata per il circuito, con l'hip thrust leggero.</p>
+        </>
+      ) : (
+        <p class="piccolo">{valore === 'pha' ? 'Tutte e tre le sedute in circuito PHA.' : 'Tutte e tre le sedute a serie normali con i recuperi del libro.'}</p>
+      )}
+      <p class="piccolo">In PHA gli esercizi diventano un circuito che alterna glutei e parte alta; stacco e hip thrust pesante restano a serie normali. Prima di ogni seduta puoi comunque cambiare modo.</p>
     </div>
   );
 }

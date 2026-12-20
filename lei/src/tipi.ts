@@ -5,7 +5,7 @@
 export type Gruppo = 'glutei' | 'dorso' | 'petto' | 'spalle' | 'bicipiti' | 'tricipiti' | 'addome';
 
 /** I quattro movimenti dei glutei del libro (p.184). */
-export type Movimento = 'accosciata' | 'estensione' | 'spinta' | 'abduzione';
+export type Movimento = 'accosciata' | 'estensione' | 'spinta' | 'abduzione' | 'adduzione';
 
 /** Classe per le sostituzioni: si sostituisce solo con esercizi della stessa classe. */
 export type Classe =
@@ -15,6 +15,7 @@ export type Classe =
   | 'cerniera'
   | 'hip_thrust'
   | 'abduzione'
+  | 'adduzione'
   | 'trazione_verticale'
   | 'trazione_orizzontale'
   | 'spinta_orizzontale'
@@ -91,7 +92,7 @@ export interface Riga {
 export interface Voce {
   id: string;
   parte: 'glutei' | 'alta';
-  /** Esercizio per fase (i glutei cambiano esercizio a ogni fase, la parte alta no). */
+  /** Esercizio per fase (dal 20/12/2026 lo stesso in tutte le fasi). */
   esercizio: Record<FaseLavoro, string>;
   /** Righe per fase: 6 settimane per i glutei; la parte alta ha una riga sola valida per tutte le settimane. */
   righe: Record<FaseLavoro, Riga[]>;
@@ -101,6 +102,8 @@ export interface Voce {
   ripMax?: number;
   /** Superserie: le voci con lo stesso id si fanno di seguito e condividono il recupero (modalità classica). */
   superserie?: string;
+  /** Versione leggera di un fondamentale: in PHA sta nel circuito; niente test proprio (si fa nella seduta pesante). */
+  leggero?: boolean;
 }
 
 export type Giorno = 'A' | 'B' | 'C';
@@ -228,8 +231,10 @@ export interface Impostazioni {
   arrotondamento: 0.5 | 1 | 2.5;
   /** Tetto di durata della seduta in minuti (in classica la parte alta perde serie se si sfora). */
   T: number;
-  /** Modalità proposta all'avvio della seduta. */
+  /** Tutte le sedute in circuito PHA (prevale su `giornoPha`). */
   phaDefault: boolean;
+  /** Settimana "2 in sala pesi + 1 PHA": la seduta di questo giorno parte in PHA; null = nessuna. */
+  giornoPha: Giorno | null;
   suoni: boolean;
   vibrazione: boolean;
   notifiche: boolean;
